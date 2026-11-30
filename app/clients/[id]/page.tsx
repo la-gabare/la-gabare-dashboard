@@ -7,6 +7,7 @@ import { Client, Article, Post, PlanGeneration, MailHebdoRequest } from '@/lib/t
 import PaymentLinkGenerator from '@/components/PaymentLinkGenerator'
 import EcheancierPanel from '@/components/EcheancierPanel'
 import DevisPanel from '@/components/DevisPanel'
+import HistoriqueMails from '@/components/HistoriqueMails'
 import ProjetPanel from '@/components/ProjetPanel'
 import ClientEditModal from '@/components/ClientEditModal'
 import { ChevronDown, ChevronRight, Folder } from 'lucide-react'
@@ -289,6 +290,7 @@ export default function ClientDetailPage() {
       <DevisPanel client={client} ouvrir={ouvrirDevis} onChange={() => setVersionPaiement((v) => v + 1)} />
 
       <EcheancierPanel key={versionPaiement} client={client} />
+      <HistoriqueMails client={client} />
 
       <ProjetPanel key={`projet-${versionPaiement}`} client={client} onChange={async () => {
         const [c] = await fetchAdminData<Client>('clients', { id })

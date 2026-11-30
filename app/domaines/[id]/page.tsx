@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { fetchAdminData } from '@/lib/admin-data'
 import type { Client } from '@/lib/types'
 import DevisPanel from '@/components/DevisPanel'
+import HistoriqueMails from '@/components/HistoriqueMails'
 import EcheancierPanel from '@/components/EcheancierPanel'
 import PaymentLinkGenerator from '@/components/PaymentLinkGenerator'
 import ProjetPanel from '@/components/ProjetPanel'
@@ -117,6 +118,7 @@ export default function FicheDomaine() {
         <div>
           <DevisPanel client={dossier} onChange={() => setVersionPaiement((v) => v + 1)} />
           <EcheancierPanel key={versionPaiement} client={dossier} />
+      <HistoriqueMails client={dossier} />
           <PaymentLinkGenerator client={dossier} />
         </div>
       ) : onglet === 'site' && dossier ? (
