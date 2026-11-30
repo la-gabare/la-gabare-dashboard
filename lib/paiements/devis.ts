@@ -173,6 +173,12 @@ export async function envoyerDevis(d: Devis, relance = 0) {
   }
   await sendMail(client.email_contact, `Votre devis ${d.numero} — ${client.nom_domaine}`, mailDevis(d, client.nom_domaine),
     { fromName: 'La Gabare', replyTo: AGENCE.email })
+  // Confirmation interne : preuve que le devis est bien parti (un échec ici ne doit pas faire échouer l'envoi)
+  try {
+    await sendMail('contact@la-gabare.fr', `Devis ${d.numero} envoyé à ${client.nom_domaine}`,
+      `<p>Le devis <strong>${esc(d.numero)}</strong> (${euros(d.total_ttc_cents)} TTC) a bien été envoyé à <strong>${esc(client.email_contact)}</strong> (${esc(client.nom_domaine)}).</p>`,
+      { fromName: 'La Gabare', signature: false })
+  } catch { /* confirmation facultative */ }
 }
 
 // HTML du mail de bienvenue (contenus à fournir selon le pack) : pur, prévisualisable. Bloc « À très vite » (modèle Bienvenue).
