@@ -73,7 +73,7 @@ export const mails: Mail[] = [
     { libelle: 'Logo', aide: 'fichier d\'origine si possible' }, { libelle: 'Photos du domaine', aide: 'même prises au téléphone' }])],
   [`Votre maquette est prête — ${DOMAINE}`, htmlMaquettePrete(DOMAINE, 'https://demo.la-gabare.fr/domaine-exemple')],
   [`Votre site est en ligne — ${DOMAINE}`, htmlSiteEnLigne(DOMAINE, 'https://domaine-exemple.fr')],
-  [`Votre accompagnement Village offert démarre — ${DOMAINE}`, mailAccompagnementOffert({ nomDomaine: DOMAINE, moisOfferts: 3, nomInclus: 'Village', fin, prix: '89,00 €', nomFormule: 'Village', url: 'https://checkout.stripe.com/exemple' })],
+  [`Votre accompagnement Village offert démarre — ${DOMAINE}`, mailAccompagnementOffert({ nomDomaine: DOMAINE, moisOfferts: 3, nomInclus: 'Village', fin })],
   [`Vos mois offerts se terminent le … — ${DOMAINE}`, mailFinOffert(DOMAINE, 'Village', fin, 'j15', htmlBilan(bilan))],
   [`Votre accompagnement est en pause — ${DOMAINE}`, mailFinOffert(DOMAINE, 'Village', fin, 'fin')],
   [`Votre programme éditorial de novembre est prêt à valider · ${DOMAINE}`, mailContenu({ surtitre: 'Programme éditorial · novembre', titre: 'Votre programme du mois est prêt à valider',

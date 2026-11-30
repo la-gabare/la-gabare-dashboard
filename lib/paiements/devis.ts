@@ -18,10 +18,12 @@ export const AGENCE = {
 export const TVA_PCT = Number(process.env.AGENCE_TVA_TAUX ?? 20)
 
 export const CATALOGUE: Record<string, { libelle: string; detail: string; prix: number }> = {
-  essentiel: { libelle: 'Pack Essentiel', detail: "Site vitrine 5 pages, textes rédigés, conforme loi Évin, référencement local — 3 mois d'accompagnement Village inclus (valeur 450 €)", prix: 1990 },
-  pro: { libelle: 'Pack Pro', detail: "Site complet avec boutique en ligne et espace professionnels, textes rédigés — 3 mois d'accompagnement Réserve inclus (valeur 1 050 €)", prix: 4490 },
-  premium: { libelle: 'Pack Premium', detail: "Pack Pro + sommelier IA, réservation de visites avec acompte, deux langues (fonctions en cours de développement : livrées dès leur mise au point, calendrier précisé à la commande) — 3 mois d'accompagnement Grand Cru inclus (valeur 1 650 €)", prix: 6990 },
+  essentiel: { libelle: 'Pack Essentiel', detail: "Site vitrine 5 pages, textes rédigés, conforme loi Évin, référencement local — 3 mois d'accompagnement Village inclus (valeur 450 €), sans renouvellement automatique", prix: 1990 },
+  pro: { libelle: 'Pack Pro', detail: "Site complet avec boutique en ligne et espace professionnels, textes rédigés — 3 mois d'accompagnement Réserve inclus (valeur 1 050 €), sans renouvellement automatique", prix: 4490 },
+  premium: { libelle: 'Pack Premium', detail: "Pack Pro + sommelier IA, réservation de visites avec acompte, deux langues (fonctions en cours de développement : livrées dès leur mise au point, calendrier précisé à la commande) — 3 mois d'accompagnement Grand Cru inclus (valeur 1 650 €), sans renouvellement automatique", prix: 6990 },
   traduction: { libelle: 'Option traduction', detail: 'Traduction du site dans une langue supplémentaire', prix: 350 },
+  piece_design: { libelle: "Support graphique d'événement supplémentaire", detail: "Affiche, flyer ou visuel d'événement au-delà des 4 pièces annuelles incluses (Village), 2 retouches comprises", prix: 5 },
+  piece_urgence: { libelle: "Majoration d'urgence (support)", detail: "Support demandé moins de 7 jours avant l'événement, sans garantie de délai", prix: 5 },
   audit: { libelle: 'Option audit de réputation', detail: 'Analyse des avis et de la présence en ligne, plan d\'action', prix: 250 },
 }
 
@@ -85,7 +87,7 @@ export function htmlDevis(d: Devis, client: { nom_domaine: string; email_contact
     reste -= m
     return `<tr><td>${esc(libelle)}${f.parts.length > 1 ? ` (${pct} %)` : ''}</td><td class="num">${euros(m)}</td></tr>`
   }).join('')
-  const lignes = d.lignes.map((l) => `<tr><td><strong>${esc(l.libelle)}</strong>${l.detail ? `<br><span class="muted">${esc(l.detail)}</span>` : ''}</td><td class="num">${euros(l.montant_ht_cents)}</td></tr>`).join('')
+  const lignes = d.lignes.map((l) => `<tr><td><strong>${esc(l.libelle)}</strong>${l.detail ? `<br><span class="muted">${esc(l.detail)}</span>` : ''}</td><td class="num">${l.montant_ht_cents < 0 ? `− ${euros(-l.montant_ht_cents)}` : euros(l.montant_ht_cents)}</td></tr>`).join('')
   const tvaLigne = Number(d.tva_pct) > 0
     ? `<tr><td>TVA ${d.tva_pct} %</td><td class="num">${euros(t.tva)}</td></tr><tr class="total"><td>Total TTC</td><td class="num">${euros(t.ttc)}</td></tr>`
     : `<tr class="total"><td>Total</td><td class="num">${euros(t.ttc)}</td></tr><tr><td colspan="2" class="muted">TVA non applicable, art. 293 B du CGI</td></tr>`

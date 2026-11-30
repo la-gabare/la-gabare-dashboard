@@ -40,6 +40,9 @@ export default function DevisPanel({ client, onChange, ouvrir = false }: { clien
   const [lignes, setLignes] = useState<Ligne[]>([])
   const [formule, setFormule] = useState(pack === 'essentiel' ? '2x' : '3x')
   const [remise, setRemise] = useState('0')
+  const [remiseNom, setRemiseNom] = useState('')
+  const [remiseMontant, setRemiseMontant] = useState('')
+  const [remisePctLibre, setRemisePctLibre] = useState('')
   const [ouvert, setOuvert] = useState(ouvrir)
   const bloc = useRef<HTMLDivElement>(null)
   // Ouvert depuis un lead : on amène directement l'écran sur le devis
@@ -64,7 +67,20 @@ export default function DevisPanel({ client, onChange, ouvrir = false }: { clien
   const maj = (i: number, champ: keyof Ligne, v: string) => setLignes(lignes.map((l, j) => (j === i ? { ...l, [champ]: v } : l)))
 
   const brut = lignes.reduce((s, l) => s + (Number(l.montant_ht) || 0), 0)
-  const ht = brut * (formule === '1x' ? 1 - (Number(remise) || 0) / 100 : 1)
+  const positif = lignes.reduce((s, l) => s + Math.max(Number(l.montant_ht) || 0, 0), 0)
+  // Deux champs liés : saisir l'un recalcule l'autre (arrondi au centime) à partir du total HT des lignes positives
+  const saisirPct = (v: string) => {
+    setRemisePctLibre(v)
+    const p = Math.min(Math.abs(Number(v) || 0), 100)
+    setRemiseMontant(v === '' || !p ? '' : String(Math.round(positif * p) / 100))
+  }
+  const saisirMontant = (v: string) => {
+    setRemiseMontant(v)
+    const m = Math.abs(Number(v) || 0)
+    setRemisePctLibre(v === '' || !m || !positif ? '' : String(Math.round((m / positif) * 10000) / 100))
+  }
+  const remiseEuros = Math.min(Math.abs(Number(remiseMontant) || 0), Math.max(positif - 1, 0))
+  const ht = (brut - remiseEuros) * (formule === '1x' ? 1 - (Number(remise) || 0) / 100 : 1)
   const ttc = ht * (1 + tva / 100)
 
   const action = async (body: Record<string, unknown>, confirmation: string) => {
@@ -106,6 +122,15 @@ export default function DevisPanel({ client, onChange, ouvrir = false }: { clien
               <button className="text-xs text-red-600" onClick={() => setLignes(lignes.filter((_, j) => j !== i))}>Retirer</button>
             </div>
           ))}
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-2 items-center">
+            <input className="md:col-span-5 px-2 py-1 border rounded text-sm" placeholder="Remise : nom (ex. Remise de lancement)" value={remiseNom} onChange={(e) => setRemiseNom(e.target.value)} />
+            <label className="md:col-span-3 flex items-center gap-2 text-sm">Valeur
+              <input type="number" min="0" max="100" step="any" placeholder="%" value={remisePctLibre} onChange={(e) => saisirPct(e.target.value)} className="w-20 px-2 py-1 border rounded" /> %
+            </label>
+            <label className="md:col-span-4 flex items-center gap-2 text-sm">soit
+              <input type="number" min="0" step="any" placeholder="€ HT" value={remiseMontant} onChange={(e) => saisirMontant(e.target.value)} className="w-24 px-2 py-1 border rounded" /> € HT
+            </label>
+          </div>
           <div className="flex flex-wrap gap-2 text-xs">
             {Object.entries(catalogue).map(([k, c]) => (
               <button key={k} onClick={() => ajouter(k)} className="px-2 py-1 rounded bg-gray-100 hover:bg-gray-200">+ {c.libelle}</button>
@@ -129,7 +154,7 @@ export default function DevisPanel({ client, onChange, ouvrir = false }: { clien
           <div className="flex gap-2">
             <button disabled={occupe || !(ht > 0)} className="btn-primary text-sm disabled:opacity-50"
               onClick={() => action({
-                action: 'creer', client_id: client.id, formule, remise_pct: Number(remise) || 0,
+                action: 'creer', client_id: client.id, formule, remise_pct: Number(remise) || 0, remise_nom: remiseNom, remise_montant: Number(remiseMontant) || 0, remise_pct_libre: Number(remisePctLibre) || 0,
                 lignes: lignes.map((l) => ({ libelle: l.libelle, detail: l.detail, montant_ht: Number(l.montant_ht) })),
               }, `Envoyer le devis (${euros(Math.round(ttc * 100))}) à ${client.email_contact} ?`)}>
               {occupe ? 'Envoi…' : 'Envoyer le devis au client'}

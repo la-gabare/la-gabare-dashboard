@@ -18,8 +18,10 @@ const TVA_PCT = Number(process.env.AGENCE_TVA_TAUX ?? 20)
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
 const dateFr = (d: Date) => d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })
 
-// À la mise en ligne : l'accompagnement offert démarre (plan éditorial tout de suite) et le client enregistre
-// son moyen de paiement (carte ou SEPA). Aucun prélèvement avant la fin des mois offerts (période d'essai Stripe).
+// À la mise en ligne : l'accompagnement offert démarre (plan éditorial tout de suite). Rien ne se renouvelle tout seul
+// (règle du 2026-11-30) : aucun abonnement Stripe n'est créé ici et aucun moyen de paiement n'est demandé. À la fin des
+// mois offerts l'accompagnement se met en pause ; l'abonnement payant ne démarre que si le client le confirme lui-même
+// (espace client, action « enregistrer_paiement »).
 export async function demarrerAccompagnementOffert(clientId: number) {
   const { data: c } = await supabaseAdmin.from('clients')
     .select('id, nom_domaine, email_contact, stripe_customer_id, pack_site, abonnement, date_debut_abonnement, statut, mois_offerts_bonus')
@@ -44,52 +46,31 @@ export async function demarrerAccompagnementOffert(clientId: number) {
   if (errMaj) throw new Error(`mois offerts : fiche non mise à jour (${errMaj.message})`)
   await lancerPlanEditorial(c.id, 'accompagnement-offert')
 
-  // Les mois offerts ont démarré : si le lien de paiement ou le mail échoue, l'agence est prévenue
-  // (le client peut aussi enregistrer sa carte depuis son espace client, Paramètres › Abonnement).
-  const prevenirEchec = async (raison: string) => {
-    console.error('mois offerts: moyen de paiement non envoyé', c.id, raison)
-    await notifier({ titre: `Mois offerts démarrés, lien de paiement non envoyé — ${c.nom_domaine}`, corps: `${raison}. À renvoyer depuis la fiche client, ou le vigneron le fait dans son espace client.`, niveau: 'warning', url: lienClient })
-  }
-  let session: { url: string | null } = { url: null }
-  let montantCents = 0
-  let nomFormule = formule
-  try {
-    const r = await sessionAbonnement(c, formule, finOffert)
-    session = { url: r.url }; montantCents = r.montantCents; nomFormule = r.nomFormule
-  } catch (e) {
-    await prevenirEchec(`Stripe a refusé la création du lien (${e instanceof Error ? e.message : 'erreur'})`)
+  if (!c.email_contact) {
+    await notifier({ titre: `Mois offerts démarrés, mail non envoyé — ${c.nom_domaine}`, corps: "Le client n'a pas d'adresse e-mail.", niveau: 'warning', url: lienClient })
     return { formule, fin_offert: finOffert.toISOString(), lien: null }
   }
-  if (!c.email_contact) {
-    await prevenirEchec("Le client n'a pas d'adresse e-mail")
-    return { formule, fin_offert: finOffert.toISOString(), lien: session.url }
+  try {
+    await sendMail(c.email_contact, `Votre accompagnement ${inclus.nom} offert démarre — ${c.nom_domaine}`,
+      mailAccompagnementOffert({ nomDomaine: c.nom_domaine, moisOfferts, nomInclus: inclus.nom, fin: finOffert }),
+      { fromName: 'La Gabare' })
+  } catch (e) {
+    console.error('mois offerts: mail non envoyé', c.id, e)
+    await notifier({ titre: `Mois offerts démarrés, mail non envoyé — ${c.nom_domaine}`, corps: e instanceof Error ? e.message : 'erreur', niveau: 'warning', url: lienClient })
   }
-
-  if (session.url) {
-    try {
-      const prix = (montantCents / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' })
-      await sendMail(c.email_contact, `Votre accompagnement ${nomFormule} offert démarre — ${c.nom_domaine}`,
-        mailAccompagnementOffert({ nomDomaine: c.nom_domaine, moisOfferts, nomInclus: inclus.nom, fin: finOffert, prix, nomFormule, url: session.url }),
-        { fromName: 'La Gabare' })
-    } catch (e) {
-      await prevenirEchec(`Le mail n'est pas parti (${e instanceof Error ? e.message : 'erreur'})`)
-    }
-  }
-  return { formule, fin_offert: finOffert.toISOString(), lien: session.url }
+  return { formule, fin_offert: finOffert.toISOString(), lien: null }
 }
 
 // HTML du mail « accompagnement offert » (charte e-mail) : pur, prévisualisable
-export function mailAccompagnementOffert(o: { nomDomaine: string; moisOfferts: number; nomInclus: string; fin: Date; prix: string; nomFormule: string; url: string }) {
+export function mailAccompagnementOffert(o: { nomDomaine: string; moisOfferts: number; nomInclus: string; fin: Date }) {
   return gabaritMail({
     label: 'Votre accompagnement',
     titre: `${esc(o.nomDomaine)}, votre accompagnement démarre.`,
     corps: `<p style="margin:0 0 16px 0;">Bonjour,</p>
 <p style="margin:0 0 16px 0;">Votre site est en ligne et, comme prévu dans votre pack, vos <strong style="color:#1A1310;font-weight:600;">${o.moisOfferts} mois d'accompagnement ${esc(o.nomInclus)}</strong> commencent aujourd'hui :
 articles, publications et suivi de votre présence en ligne. Votre premier plan éditorial est en préparation.</p>
-<p style="margin:0 0 16px 0;">Pour que l'accompagnement continue sans interruption après le ${dateFr(o.fin)}, enregistrez dès maintenant votre moyen de paiement
-(carte ou prélèvement SEPA). <strong style="color:#1A1310;font-weight:600;">Aucun prélèvement avant le ${dateFr(o.fin)}</strong> ; ensuite ${o.prix} par mois (formule ${esc(o.nomFormule)}).</p>`,
-    bouton: { texte: 'Enregistrer mon moyen de paiement &rarr;', lien: o.url },
-    apresBouton: `<p style="margin:20px 0 0 0;font-size:13px;line-height:1.6;">Ce lien est valable 24 heures ; vous pourrez aussi le faire depuis votre espace client (Paramètres › Abonnement).</p>`,
+<p style="margin:0 0 16px 0;"><strong style="color:#1A1310;font-weight:600;">Rien n'est à faire ni à payer :</strong> l'accompagnement s'arrête de lui-même le ${dateFr(o.fin)}, sans renouvellement automatique
+et sans prélèvement. Si vous souhaitez le poursuivre ensuite, vous nous le confirmez par écrit depuis votre espace client (Paramètres › Abonnement) ; l'abonnement payant suit alors nos conditions générales (engagement initial de 12 mois, mois offerts compris).</p>`,
   })
 }
 
@@ -102,7 +83,7 @@ export function finMoisOfferts(c: { pack_site?: string | null; date_debut_abonne
   return fin
 }
 
-// Page Stripe d'abonnement (carte ou SEPA) ; sans prélèvement avant `debutFacturation` si la date est future
+// Page Stripe d'abonnement (carte ou SEPA), ouverte UNIQUEMENT à la demande du client (confirmation écrite) ; sans prélèvement avant `debutFacturation` si la date est future
 export async function sessionAbonnement(
   c: { id: number; nom_domaine: string; email_contact: string | null; stripe_customer_id: string | null },
   formule: string,

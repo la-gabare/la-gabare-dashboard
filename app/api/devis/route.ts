@@ -4,6 +4,7 @@ import { FORMULES } from '@/lib/paiements/echeancier'
 import {
   calculer, prochainNumero, nouveauToken, envoyerDevis, lienDevis, TVA_PCT, CATALOGUE, LigneDevis, Devis,
 } from '@/lib/paiements/devis'
+import { construireLignes } from '@/lib/paiements/remise'
 import { notifier, nomClient, eurosCourt } from '@/lib/notifier'
 
 export const dynamic = 'force-dynamic'
@@ -30,13 +31,14 @@ export async function POST(req: NextRequest) {
       const clientId = Number(body.client_id)
       const formule = String(body.formule || '3x')
       const remise = Math.min(Math.max(Number(body.remise_pct) || 0, 0), 30)
-      const lignes: LigneDevis[] = (Array.isArray(body.lignes) ? body.lignes : [])
+      const lignesSaisies: LigneDevis[] = (Array.isArray(body.lignes) ? body.lignes : [])
         .map((l: Record<string, unknown>) => ({
           libelle: String(l.libelle || '').trim().slice(0, 120),
           detail: String(l.detail || '').trim().slice(0, 300) || undefined,
           montant_ht_cents: Math.round(Number(l.montant_ht) * 100),
         }))
-        .filter((l: LigneDevis) => l.libelle && l.montant_ht_cents > 0)
+      const { lignes, erreur: erreurRemise } = construireLignes(lignesSaisies, body.remise_nom, body.remise_montant, body.remise_pct_libre)
+      if (erreurRemise) return NextResponse.json({ error: erreurRemise }, { status: 400 })
       if (!clientId || !lignes.length || !FORMULES[formule]) {
         return NextResponse.json({ error: 'Client, au moins une ligne et une formule sont requis' }, { status: 400 })
       }
