@@ -34,5 +34,17 @@ test('prospect prêt ou ayant répondu remonte, prospect simple ignoré', () => 
   const r = construireADecider({ ...vide, prospects: [
     { slug: 'a', nom: 'A', stade: 'prospect' }, { slug: 'b', nom: 'B', stade: 'pret' }, { slug: 'c', nom: 'C', stade: 'repondu' },
   ] }, NOW)
-  assert.deepEqual(r.map((x) => [x.titre, x.urgence]), [['C', 'haute'], ['B', 'normale']])
+  assert.deepEqual(r.map((x) => [x.titre, x.urgence]), [['C', 'haute'], ['1 maquette prête à envoyer', 'normale']])
+})
+
+test('maquettes prêtes regroupées, demande et prospect d\'un domaine déjà client ignorés, argent en premier', () => {
+  const r = construireADecider({
+    ...vide,
+    noms_clients: { 1: 'DOMAINE DES N’AIGLES' },
+    leads: [{ id: 1, domaine: "Domaine des N'Aigles", statut: 'relance', created_at: '2026-10-01' }],
+    prospects: [{ slug: 'a', nom: 'A', stade: 'pret' }, { slug: 'b', nom: 'B', stade: 'pret' }, { slug: 'n', nom: 'Domaine des N’Aigles', stade: 'pret' }],
+    echeances: [{ id: 1, client_id: 1, libelle: 'Acompte', statut: 'envoye', envoye_at: '2026-10-01' }],
+  }, NOW)
+  assert.deepEqual(r.map((x) => x.type), ['echeance', 'prospect'])
+  assert.equal(r[1].titre, '2 maquettes prêtes à envoyer')
 })

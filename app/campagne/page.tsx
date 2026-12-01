@@ -66,8 +66,8 @@ export default function CampagnePage() {
   return (
     <div className="p-4 md:p-6 space-y-4">
       <div>
-        <h1 className="text-2xl font-bold">Campagne de présentation</h1>
-        <p className="text-sm text-gray-500">Prospection par e-mail de domaines qui ne nous connaissent pas encore (ce n&apos;est pas la newsletter). Un mail à la fois, relu et validé par vous.</p>
+        <h1 className="page-title">Campagne de présentation</h1>
+        <p className="page-sub">Prospection par e-mail de domaines qui ne nous connaissent pas encore (ce n&apos;est pas la newsletter). Un mail à la fois, relu et validé par vous.</p>
       </div>
       {erreur && <p className="text-red-600">{erreur}</p>}
       {etat && (

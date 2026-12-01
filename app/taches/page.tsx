@@ -108,8 +108,11 @@ export default function TachesPage() {
 
   return (
     <div className="container-dashboard">
-      <div className="flex justify-between items-center mb-8">
-        <h1 className="text-3xl font-bold">Tâches</h1>
+      <div className="page-head">
+        <div>
+          <h1 className="page-title">Tâches</h1>
+          <p className="page-sub">Votre liste de choses à faire, pour un client ou pour l'agence.</p>
+        </div>
         <button onClick={() => setShowForm(!showForm)} className="btn-primary flex items-center space-x-2">
           <Plus size={18} />
           <span>Nouvelle tâche</span>

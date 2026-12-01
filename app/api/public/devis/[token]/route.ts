@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { devenirClient } from '@/lib/client-prospect'
 import { sendMail } from '@/lib/mailer'
 import { decouper, envoyerEcheance, lienPaiement, euros, Echeance } from '@/lib/paiements/echeancier'
 import { htmlDevis, STYLE_DEVIS, AGENCE, Devis, packDuDevis } from '@/lib/paiements/devis'
@@ -85,6 +86,9 @@ export async function POST(req: NextRequest, { params: paramsP }: { params: Prom
     .update({ statut: 'accepte', accepte_at: new Date().toISOString(), accepte_nom: nom, accepte_ip: ipDe(req) })
     .eq('id', d.id).eq('statut', 'envoye').select().single()
   if (!accepte) return GET(req, { params: paramsP }) // double clic : déjà accepté
+
+  // Fiche « devis seulement » : le vigneron devient client maintenant (le prospect quitte le Pipeline)
+  await devenirClient(d.client_id).catch((e) => console.warn('devenir client', e))
 
   // Le pack de la fiche suit le devis accepté (il décide des mois offerts, du mail d'accueil et des contenus à fournir)
   const packVendu = packDuDevis(d.lignes)

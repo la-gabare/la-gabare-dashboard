@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { parrainParCode, PARRAINAGE } from '@/lib/parrainage'
 import { lancerPlanEditorial, abonnementActive } from '@/lib/plan-editorial'
 import { notifier } from '@/lib/notifier'
+import { rattacherProspect } from '@/lib/client-prospect'
 
 export async function POST(req: NextRequest) {
   const body = await req.json()
@@ -21,8 +22,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 400 })
   }
 
+  // Pas de doublon : le prospect du même domaine quitte le Pipeline et pointe vers ce client
+  await rattacherProspect(data).catch((e) => console.warn('rattacher prospect', e))
+
   await notifier({
-    titre: `Nouveau client — ${data.nom_domaine}`,
+    titre: data.statut === 'devis' ? `Devis à préparer — ${data.nom_domaine}` : `Nouveau client — ${data.nom_domaine}`,
     corps: [data.appellation, data.abonnement && `abonnement ${data.abonnement}`, data.pack_site && `pack ${data.pack_site}`, data.email_contact].filter(Boolean).join(' · '),
     niveau: 'success', url: `https://admin.la-gabare.fr/clients/${data.id}`, id: `client-${data.id}`,
   })

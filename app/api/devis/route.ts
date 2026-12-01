@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { FORMULES } from '@/lib/paiements/echeancier'
 import {
-  calculer, prochainNumero, nouveauToken, envoyerDevis, lienDevis, TVA_PCT, CATALOGUE, LigneDevis, Devis,
+  calculer, prochainNumero, remplacerAnciensDevis, nouveauToken, envoyerDevis, lienDevis, TVA_PCT, CATALOGUE, LigneDevis, Devis,
 } from '@/lib/paiements/devis'
 import { construireLignes } from '@/lib/paiements/remise'
 import { notifier, nomClient, eurosCourt } from '@/lib/notifier'
@@ -59,6 +59,8 @@ export async function POST(req: NextRequest) {
         await supabaseAdmin.from('devis').update({ statut: 'annule' }).eq('id', d.id)
         throw new Error(`Le mail du devis n'est pas parti, le devis a été annulé. Réessayez. (${err instanceof Error ? err.message : 'erreur'})`)
       }
+      // Un seul devis en attente par client : le nouveau remplace les précédents (le vigneron n'en voit qu'un)
+      await remplacerAnciensDevis(clientId, d.id)
       await notifier({ titre: `Devis envoyé — ${await nomClient(clientId)}`, corps: `${d.numero} · ${eurosCourt(d.total_ttc_cents)} TTC · ${formule}`, niveau: 'info', url: `https://admin.la-gabare.fr/clients/${clientId}`, id: `devis-${d.id}` })
       return NextResponse.json({ ok: true, lien: lienDevis(d.token) })
     }

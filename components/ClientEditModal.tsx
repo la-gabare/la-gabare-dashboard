@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { STATUTS_CLIENT, LIBELLE_STATUT_CLIENT } from '@/lib/statuts-client'
 import { Client } from '@/lib/types'
 
 interface ClientEditModalProps {
@@ -10,7 +11,7 @@ interface ClientEditModalProps {
   onSave: (updatedClient: Client) => void
 }
 
-const statutOptions = ['en_attente_paiement', 'actif', 'inactif']
+const statutOptions = STATUTS_CLIENT
 const abonnementOptions = ['village', 'reserve', 'grand_cru']
 const packSiteOptions = ['essentiel', 'pro', 'premium']
 
@@ -188,7 +189,7 @@ export default function ClientEditModal({ client, isOpen, onClose, onSave }: Cli
               >
                 <option value="">Statut</option>
                 {statutOptions.map((s) => (
-                  <option key={s} value={s}>{s}</option>
+                  <option key={s} value={s}>{LIBELLE_STATUT_CLIENT[s]}</option>
                 ))}
               </select>
               <select

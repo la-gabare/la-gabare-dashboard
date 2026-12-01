@@ -163,6 +163,11 @@ export function mailDevis(d: Devis, nomDomaine: string, relance = 0) {
     { texte: 'Voir et accepter le devis', lien: lienDevis(d.token) })
 }
 
+// Un seul devis en attente par client : les autres devis « envoyé » sont annulés (le lien du mail ne permet plus de les accepter)
+export async function remplacerAnciensDevis(clientId: number, garderId: number) {
+  await supabaseAdmin.from('devis').update({ statut: 'annule' }).eq('client_id', clientId).eq('statut', 'envoye').neq('id', garderId)
+}
+
 export async function envoyerDevis(d: Devis, relance = 0) {
   const { data: client } = await supabaseAdmin.from('clients').select('nom_domaine, email_contact').eq('id', d.client_id).single()
   if (!client?.email_contact) throw new Error('Ce client n\'a pas d\'adresse e-mail')

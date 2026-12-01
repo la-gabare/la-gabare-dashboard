@@ -56,7 +56,7 @@ export async function relancerDevis() {
   return bilan
 }
 
-// ── Fin des mois offerts : rappels à J-15, J-7, puis arrêt si aucun moyen de paiement n'est enregistré ──
+// ── Fin des mois offerts : rappels à J-15, J-7, puis pause (jamais d'abonnement automatique) si le client n'a rien confirmé : aucun moyen de paiement n'est enregistré ──
 async function aUnAbonnement(customer: string | null) {
   if (!customer) return false
   const { data } = await stripe.subscriptions.list({ customer, status: 'all', limit: 5 })
@@ -67,15 +67,16 @@ async function aUnAbonnement(customer: string | null) {
 export function mailFinOffert(nom: string, formule: string, fin: Date, etape: 'j15' | 'j7' | 'fin', recap = '') {
   const titre = etape === 'fin' ? `${esc(nom)}, votre accompagnement est en pause.` : `${esc(nom)}, vos mois offerts se terminent bientôt.`
   const corps = etape === 'fin'
-    ? `Vos mois d'accompagnement ${esc(formule)} offerts avec votre site sont arrivés à leur terme le ${dateFr(fin)}. Faute de moyen de paiement enregistré,
-       nous avons mis en pause vos articles et publications. Pour les reprendre, il suffit d'enregistrer votre carte ou votre IBAN : tout redémarre aussitôt.`
-    : `Vos mois d'accompagnement ${esc(formule)} offerts se terminent le <strong style="color:#1A1310;font-weight:600;">${dateFr(fin)}</strong>. Pour que vos articles et publications continuent
-       sans interruption, enregistrez dès maintenant votre carte ou votre IBAN. Aucun prélèvement n'aura lieu avant cette date.`
+    ? `Vos mois d'accompagnement ${esc(formule)} offerts avec votre site sont arrivés à leur terme le ${dateFr(fin)}. Comme prévu, l'accompagnement ne se renouvelle pas
+       automatiquement : vos articles et publications sont en pause et rien ne vous a été prélevé. Si vous souhaitez le reprendre, confirmez-le depuis votre espace client
+       en enregistrant votre carte ou votre IBAN : tout redémarre aussitôt.`
+    : `Vos mois d'accompagnement ${esc(formule)} offerts se terminent le <strong style="color:#1A1310;font-weight:600;">${dateFr(fin)}</strong>. Il ne se renouvelle pas automatiquement : à cette date,
+       vos articles et publications s'arrêtent d'eux-mêmes, sans aucun prélèvement. Si vous souhaitez continuer, confirmez-le depuis votre espace client en enregistrant votre carte ou votre IBAN.`
   return gabaritMail({
     label: 'Votre accompagnement',
     titre,
     corps: `${recap ? `<p style="margin:0 0 8px 0;font-size:11px;font-weight:600;letter-spacing:2.5px;text-transform:uppercase;color:#B08D57;">Ce que nous avons fait pour vous depuis le début</p>${recap}` : ''}<p style="margin:16px 0 16px 0;">${corps}</p>`,
-    bouton: { texte: 'Enregistrer mon moyen de paiement &rarr;', lien: 'https://la-gabare.fr/espace-client.html' },
+    bouton: { texte: 'Poursuivre l\'accompagnement &rarr;', lien: 'https://la-gabare.fr/espace-client.html' },
     apresBouton: `<p style="margin:20px 0 0 0;font-size:13px;line-height:1.6;">Dans votre espace client : Paramètres › Abonnement.</p>`,
   })
 }
@@ -119,7 +120,7 @@ export async function suivreMoisOfferts() {
         // Plus de plan éditorial tant qu'aucun moyen de paiement n'est enregistré (l'abonnement le réactivera)
         await supabaseAdmin.from('clients').update({ statut: 'inactif', rappel_offert: 'fin' }).eq('id', c.id)
         await alerteAgence(`Fin des mois offerts sans abonnement — ${c.nom_domaine}`,
-          `<p>${esc(c.nom_domaine)} n'a pas enregistré de moyen de paiement à la fin de ses mois offerts : accompagnement mis en pause (fiche « inactif »).
+          `<p>${esc(c.nom_domaine)} n'a pas confirmé la suite à la fin de ses mois offerts (aucun abonnement créé automatiquement) : accompagnement mis en pause (fiche « inactif »).
            Un appel peut aider à le convertir.</p><p><a href="https://admin.la-gabare.fr/clients/${c.id}">Ouvrir la fiche client</a></p>`)
         bilan.pauses++
       } else {

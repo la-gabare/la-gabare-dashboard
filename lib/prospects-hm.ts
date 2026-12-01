@@ -35,10 +35,11 @@ export function validerProspect(corps: unknown): { ok: true; prospect: ProspectE
 export const ETAPES_PUSH: Stade[] = ['prospect', 'pret', 'contacte', 'lead', 'client']
 export const LABELS_STADE: Record<Stade, string> = {
   prospect: 'Recherche', pret: 'Maquette prête', contacte: 'Contacté', repondu: 'A répondu',
-  lead: 'A accepté', client: 'Client', abandonne: 'Abandonné',
+  lead: 'Devis en cours', client: 'Client', abandonne: 'Abandonné',
 }
 // Stades où l'on peut créer le client (devis) depuis la fiche, comme pour un lead du formulaire
-export const peutDevenirClient = (stade: Stade) => ['pret', 'contacte', 'repondu', 'lead'].includes(stade)
+// (« lead » = devis en cours : la fiche existe déjà, on n'en recrée pas une)
+export const peutDevenirClient = (stade: Stade) => ['pret', 'contacte', 'repondu'].includes(stade)
 
 // Ce qu'il y a à faire ensuite, selon le stade (rien n'est jamais envoyé automatiquement).
 export function prochaineAction(stade: Stade): string | null {
@@ -47,7 +48,7 @@ export function prochaineAction(stade: Stade): string | null {
     case 'pret': return 'Regarder la maquette, relire le brouillon, contacter le vigneron vous-même, puis marquer « Contacté ».'
     case 'contacte': return 'Sans réponse après 7 jours : relancer, ou abandonner. S\'il accepte : « Client + devis ».'
     case 'repondu': return 'Répondre ; s\'il accepte : « Client + devis ».'
-    case 'lead': return 'Il a accepté : cliquer sur « Client + devis » pour créer le client et envoyer le devis.'
+    case 'lead': return 'Un devis lui a été envoyé. S\'il l\'accepte en ligne, il devient client tout seul.'
     case 'client': return 'Devis, premier jet du site, 2e paiement, mise en ligne : tout se suit dans les onglets ci-dessous.'
     default: return null
   }

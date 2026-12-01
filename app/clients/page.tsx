@@ -1,6 +1,7 @@
 'use client'
 
 import { Fragment, useEffect, useState } from 'react'
+import { BADGE_STATUT_CLIENT, libelleStatut } from '@/lib/statuts-client'
 import Link from 'next/link'
 import { fetchAdminData } from '@/lib/admin-data'
 import { Client, Article, Post, PlanGeneration, MailHebdoRequest } from '@/lib/types'
@@ -43,6 +44,7 @@ const weekRange = (mois: string, w: number) => {
 
 export default function ClientsPage() {
   const router = useRouter()
+  const [recherche, setRecherche] = useState('')
   const [nouveauClient, setNouveauClient] = useState(false)
   const [clients, setClients] = useState<Client[]>([])
   const [loading, setLoading] = useState(true)
@@ -117,8 +119,11 @@ export default function ClientsPage() {
 
   return (
     <div className="container-dashboard">
-      <div className="flex items-center justify-between mb-8">
-        <h1 className="text-3xl font-bold">Clients</h1>
+      <div className="page-head">
+        <div>
+          <h1 className="page-title">Clients</h1>
+          <p className="page-sub">Les vignerons qui ont signé. Cliquez sur un nom pour voir son devis, ses paiements, son site et son contenu.</p>
+        </div>
         <button onClick={() => setNouveauClient(true)} className="btn-primary flex items-center gap-2">
           <UserPlus size={16} /> Nouveau client
         </button>
@@ -130,15 +135,40 @@ export default function ClientsPage() {
         />
       )}
 
+      <input
+        value={recherche}
+        onChange={(e) => setRecherche(e.target.value)}
+        placeholder="Chercher un domaine, une appellation, un e-mail…"
+        className="w-full max-w-md border px-3 py-2 text-sm mb-4"
+      />
+
+      {/* Devis demandés par des vignerons qui ne sont pas encore clients : ils le deviennent en acceptant le devis */}
+      {clients.some((c) => c.statut === 'devis') && (
+        <div className="card mb-4">
+          <h2 className="section-title">Devis en cours <span className="text-sm font-normal text-[var(--ink-mute)]">· pas encore clients</span></h2>
+          <div className="divide-y divide-[var(--line)] mt-2">
+            {clients.filter((c) => c.statut === 'devis').map((c) => (
+              <div key={c.id} className="flex justify-between items-center gap-3 py-2.5">
+                <div>
+                  <p className="font-semibold text-sm">{c.nom_domaine}</p>
+                  <p className="text-xs text-[var(--ink-mute)]">{[c.appellation, c.email_contact].filter(Boolean).join(' · ')}</p>
+                </div>
+                <Link href={`/clients/${c.id}?devis=1`} className="btn-secondary !py-1">Voir le devis</Link>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="card">
         {loading ? (
-          <p className="text-gray-500">Chargement...</p>
+          <p className="empty">Chargement…</p>
         ) : clients.length === 0 ? (
-          <p className="text-gray-500">Aucun client</p>
+          <p className="empty">Aucun client pour l&apos;instant. Un client se crée depuis une demande (menu Demandes) ou avec « Nouveau client ».</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full">
-              <thead className="bg-gray-100 border-b">
+              <thead className="border-b border-[var(--line)]">
                 <tr>
                   <th className="px-4 py-3 text-left text-sm font-semibold">Domaine</th>
                   <th className="px-4 py-3 text-left text-sm font-semibold">Appellation</th>
@@ -149,7 +179,7 @@ export default function ClientsPage() {
                 </tr>
               </thead>
               <tbody>
-                {clients.map((client) => {
+                {clients.filter((c) => c.statut !== 'devis').filter((c) => !recherche.trim() || [c.nom_domaine, c.appellation, c.email_contact].some((v) => v?.toLowerCase().includes(recherche.trim().toLowerCase()))).map((client) => {
                   const items = planCache[client.id] || []
                   const months = Array.from(new Set(items.map((i) => i.date.slice(0, 7)))).sort().reverse()
                   const lastPlan = lastPlanCache[client.id]
@@ -157,7 +187,7 @@ export default function ClientsPage() {
                   return (
                     <Fragment key={client.id}>
                       <tr className="border-b hover:bg-gray-50">
-                        <td className="px-4 py-3 font-medium">{client.nom_domaine}</td>
+                        <td className="px-4 py-3 font-semibold"><Link href={`/clients/${client.id}`} className="hover:text-wine hover:underline">{client.nom_domaine}</Link></td>
                         <td className="px-4 py-3 text-sm">{client.appellation || '-'}</td>
                         <td className="px-4 py-3">
                           <span className="badge badge-info">
@@ -165,14 +195,12 @@ export default function ClientsPage() {
                           </span>
                         </td>
                         <td className="px-4 py-3">
-                          <span className={`badge ${client.statut === 'actif' ? 'badge-success' : 'badge-warning'}`}>
-                            {client.statut || '-'}
-                          </span>
+                          <span className={`badge ${BADGE_STATUT_CLIENT[client.statut || ''] || 'badge-neutral'}`}>{libelleStatut(client.statut)}</span>
                         </td>
                         <td className="px-4 py-3 text-sm">{client.email_contact}</td>
                         <td className="px-4 py-3 space-x-2 flex">
-                          <Link href={`/clients/${client.id}`} className="text-wine font-semibold text-sm hover:underline px-3 py-1">
-                            Voir la fiche →
+                          <Link href={`/clients/${client.id}`} className="btn-secondary !py-1">
+                            Ouvrir la fiche
                           </Link>
                           <button
                             onClick={() => toggleClientPlan(client)}

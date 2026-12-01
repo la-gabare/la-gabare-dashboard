@@ -13,7 +13,12 @@ function Contenu() {
 
   return (
     <div className="container-dashboard">
-      <h1 className="text-3xl font-bold mb-8">Contenu</h1>
+      <div className="page-head">
+        <div>
+          <h1 className="page-title">Contenu</h1>
+          <p className="page-sub">Articles, posts et newsletters des clients abonnés : relisez, corrigez, validez.</p>
+        </div>
+      </div>
 
       <div className="flex space-x-4 border-b mb-6">
         {onglets.map(([cle, libelle]) => (

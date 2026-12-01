@@ -160,7 +160,12 @@ export default function LeadsPage() {
 
   return (
     <div className="container-dashboard">
-      <h1 className="text-3xl font-bold mb-8">Leads (formulaire de contact)</h1>
+      <div className="page-head">
+        <div>
+          <h1 className="page-title">Demandes</h1>
+          <p className="page-sub">Les vignerons qui ont écrit, rempli un formulaire ou pris rendez-vous. Répondez-leur, puis créez le client et son devis.</p>
+        </div>
+      </div>
 
       <div className="flex space-x-2 mb-6">
         {(['tous', 'site', 'abonnement'] as const).map((f) => (

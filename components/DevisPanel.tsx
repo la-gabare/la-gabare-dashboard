@@ -156,7 +156,7 @@ export default function DevisPanel({ client, onChange, ouvrir = false }: { clien
               onClick={() => action({
                 action: 'creer', client_id: client.id, formule, remise_pct: Number(remise) || 0, remise_nom: remiseNom, remise_montant: Number(remiseMontant) || 0, remise_pct_libre: Number(remisePctLibre) || 0,
                 lignes: lignes.map((l) => ({ libelle: l.libelle, detail: l.detail, montant_ht: Number(l.montant_ht) })),
-              }, `Envoyer le devis (${euros(Math.round(ttc * 100))}) à ${client.email_contact} ?`)}>
+              }, `Envoyer le devis (${euros(Math.round(ttc * 100))}) à ${client.email_contact} ?\n\nS'il y a déjà un devis en attente pour ce client, il sera annulé et remplacé par celui-ci.`)}>
               {occupe ? 'Envoi…' : 'Envoyer le devis au client'}
             </button>
             <button onClick={() => setOuvert(false)} className="px-4 py-2 rounded-lg bg-gray-200 hover:bg-gray-300 text-sm">Fermer</button>

@@ -8,6 +8,7 @@ interface Props {
   brief?: Record<string, unknown> | null
   onClose: () => void
   onCreated: (client: Client) => void
+  devisSeulement?: boolean // le vigneron veut un devis mais n'a pas encore dit oui
 }
 
 const sansAccents = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
@@ -41,9 +42,10 @@ const cibles: [string, string][] = [
   ['cible_export', 'export'], ['cible_professionnels', 'professionnels'],
 ]
 
-export default function CreateClientModal({ lead: leadSource, brief, onClose, onCreated }: Props) {
+export default function CreateClientModal({ lead: leadSource, brief, onClose, onCreated, devisSeulement = false }: Props) {
   const lead: Partial<Lead> = leadSource || {}
   const [loading, setLoading] = useState(false)
+  const [devisSeul, setDevisSeul] = useState(devisSeulement)
   const b = (k: string) => (brief?.[k] ? String(brief[k]) : '')
   const [form, setForm] = useState({
     nom_domaine: lead.domaine || b('nom_domaine'),
@@ -77,7 +79,7 @@ export default function CreateClientModal({ lead: leadSource, brief, onClose, on
           ...(lead.parrain_code ? { parrain_code: lead.parrain_code } : {}),
           domaine: form.domaine || null,
           site_url: form.domaine ? `https://${form.domaine}` : null,
-          statut: 'en_attente_paiement',
+          statut: devisSeul ? 'devis' : 'en_attente_paiement',
         }),
       })
       if (!res.ok) {
@@ -105,10 +107,27 @@ export default function CreateClientModal({ lead: leadSource, brief, onClose, on
         style={{ maxWidth: 600, width: '90%', maxHeight: '85vh', overflowY: 'auto' }}
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 className="text-xl font-bold mb-4">{leadSource ? `Créer le client — ${leadSource.nom}` : 'Nouveau client'}</h2>
+        <h2 className="text-xl font-bold mb-4">
+          {devisSeul ? 'Préparer un devis' : 'Créer le client'}{leadSource ? ` — ${leadSource.nom}` : ''}
+        </h2>
+
+        {/* Deux cas : il a dit oui (client) ou il veut juste un devis (il reste prospect tant qu'il n'a pas accepté) */}
+        <div className="grid grid-cols-2 gap-2 mb-4">
+          {([[true, 'Il veut un devis', 'Il reste prospect. Il devient client seulement s\'il accepte le devis en ligne.'],
+             [false, 'Il a dit oui', 'Il devient client tout de suite, en attente du paiement.']] as const).map(([v, t, aide]) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => setDevisSeul(v)}
+              className={`text-left rounded-xl border p-3 transition ${devisSeul === v ? 'border-wine bg-[var(--wine-soft)]' : 'border-[var(--line)] hover:border-wine'}`}
+            >
+              <span className="font-semibold text-sm block">{t}</span>
+              <span className="text-xs text-[var(--ink-soft)]">{aide}</span>
+            </button>
+          ))}
+        </div>
         <p className="text-sm text-gray-500 mb-4">
-          Le client sera créé avec le statut &laquo; en attente de paiement &raquo;. L&apos;accès à son espace personnel
-          lui sera envoyé automatiquement une fois le paiement confirmé.
+          L&apos;accès à son espace personnel lui sera envoyé automatiquement une fois le premier paiement confirmé.
           {brief && ' Les champs ont été pré-remplis avec son brief détaillé.'}
         </p>
 
@@ -258,11 +277,11 @@ export default function CreateClientModal({ lead: leadSource, brief, onClose, on
         </div>
 
         <div className="flex justify-end space-x-3 mt-6">
-          <button onClick={onClose} className="px-4 py-2 rounded-lg bg-gray-200 hover:bg-gray-300">
+          <button onClick={onClose} className="btn-secondary">
             Annuler
           </button>
           <button onClick={handleSubmit} disabled={loading} className="btn-primary disabled:opacity-50">
-            {loading ? 'Création...' : leadSource ? 'Créer le client et préparer le devis' : 'Créer le client'}
+            {loading ? 'Création…' : devisSeul ? 'Continuer vers le devis' : 'Créer le client et préparer le devis'}
           </button>
         </div>
       </div>

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { BADGE_STATUT_CLIENT, libelleStatut } from '@/lib/statuts-client'
 import { useParams } from 'next/navigation'
 import { fetchAdminData } from '@/lib/admin-data'
 import { Client, Article, Post, PlanGeneration, MailHebdoRequest } from '@/lib/types'
@@ -10,7 +11,9 @@ import DevisPanel from '@/components/DevisPanel'
 import HistoriqueMails from '@/components/HistoriqueMails'
 import ProjetPanel from '@/components/ProjetPanel'
 import ClientEditModal from '@/components/ClientEditModal'
-import { ChevronDown, ChevronRight, Folder } from 'lucide-react'
+import { avancementClient, CONSEIL_ETAPE, CONSEIL_TOUT_FAIT, type DonneesAvancement } from '@/lib/avancement-client'
+import { ChevronDown, ChevronRight, Folder, ArrowLeft } from 'lucide-react'
+import Link from 'next/link'
 
 const abonnementQuotas: Record<string, string> = {
   village: '4 articles + 4 posts + 4 idées story / mois',
@@ -49,7 +52,12 @@ export default function ClientDetailPage() {
   const params = useParams()
   // Arrivée depuis un lead (« Client + devis ») : le devis s'ouvre prérempli
   const [ouvrirDevis, setOuvrirDevis] = useState(false)
-  useEffect(() => { setOuvrirDevis(new URLSearchParams(window.location.search).get('devis') === '1') }, [])
+  const [onglet, setOnglet] = useState<'resume' | 'devis' | 'site' | 'contenu'>('resume')
+  useEffect(() => {
+    const devis = new URLSearchParams(window.location.search).get('devis') === '1'
+    setOuvrirDevis(devis)
+    if (devis) setOnglet('devis')
+  }, [])
   const id = params.id as string
 
   const [client, setClient] = useState<Client | null>(null)
@@ -64,6 +72,14 @@ export default function ClientDetailPage() {
   const [lastMail, setLastMail] = useState<MailHebdoRequest | null>(null)
   const [checkingSite, setCheckingSite] = useState(false)
   const [savingBoutique, setSavingBoutique] = useState(false)
+  const [suivi, setSuivi] = useState<Pick<DonneesAvancement, 'devis' | 'echeances'> | null>(null)
+
+  // Devis et versements, pour la barre d'avancement (rechargés après chaque changement de paiement)
+  useEffect(() => {
+    const lire = (url: string): Promise<Partial<DonneesAvancement>> => fetch(url).then((r) => (r.ok ? r.json() : {})).catch(() => ({}))
+    Promise.all([lire(`/api/devis?client_id=${id}`), lire(`/api/echeancier?client_id=${id}`)])
+      .then(([d, e]) => setSuivi({ devis: d.devis || [], echeances: e.echeances || [] }))
+  }, [id, versionPaiement])
 
   useEffect(() => {
     const fetchData = async () => {
@@ -158,21 +174,57 @@ export default function ClientDetailPage() {
       .filter((p) => p.date_publication_prevue)
       .map((p) => ({ id: `p${p.id}`, type: 'post' as const, label: `${p.reseau} · ${p.format} — ${p.contenu.slice(0, 50)}`, date: p.date_publication_prevue!, status: p.status })),
   ]
+  const avancement = suivi ? avancementClient({ client: client as DonneesAvancement['client'], ...suivi }) : null
   const months = Array.from(new Set(planItems.map((i) => i.date.slice(0, 7)))).sort().reverse()
 
   return (
-    <div className="container-dashboard space-y-8">
-      <div className="flex justify-between items-start">
+    <div className="container-dashboard space-y-6">
+      <Link href="/clients" className="inline-flex items-center gap-1 text-sm text-[var(--ink-soft)] hover:text-wine"><ArrowLeft size={14} /> Tous les clients</Link>
+      <div className="page-head !mb-0">
         <div>
-          <h1 className="text-3xl font-bold">{client.nom_domaine}</h1>
-          <p className="text-gray-600">{client.appellation} — {client.region}</p>
+          <h1 className="page-title">{client.nom_domaine}</h1>
+          <p className="page-sub flex flex-wrap items-center gap-2">
+            {[client.appellation, client.region].filter(Boolean).join(' — ')}
+            <span className={`badge ${BADGE_STATUT_CLIENT[client.statut || ''] || 'badge-neutral'}`}>{libelleStatut(client.statut)}</span>
+          </p>
         </div>
-        <button
-          onClick={() => setEditModalOpen(true)}
-          className="px-3 py-1 bg-blue-500 text-white rounded text-sm hover:bg-blue-600"
-        >
-          Éditer
-        </button>
+        <button onClick={() => setEditModalOpen(true)} className="btn-secondary">Modifier la fiche</button>
+      </div>
+
+      {avancement && (
+        <ol className="avancement" aria-label="Avancement du client">
+          {avancement.map((e, i) => (
+            <li key={e.cle} className={`avancement-etape is-${e.etat}`}>
+              <span className="avancement-rond">{e.etat === 'fait' ? '✓' : i + 1}</span>
+              <span className="avancement-titre">{e.titre}</span>
+              {e.detail && e.etat !== 'a_venir' && <span className="avancement-detail">{e.detail}</span>}
+            </li>
+          ))}
+        </ol>
+      )}
+
+      {/* Que faire maintenant ? Une phrase selon l'état du client */}
+      <div className="help-box">
+        <b>Prochaine étape :</b>{' '}
+        {client.statut === 'inactif'
+          ? 'ce client est inactif (résilié ou mois offerts terminés sans paiement). Voir s\'il faut le relancer.'
+          : !avancement
+            ? '…'
+            : (() => { const e = avancement.find((x) => x.etat === 'en_cours'); return e ? CONSEIL_ETAPE[e.cle] : CONSEIL_TOUT_FAIT })()}
+      </div>
+
+      <div className="segmented" role="tablist">
+        {([['resume', 'Résumé'], ['devis', 'Devis et paiements'], ['site', 'Site'], ['contenu', `Contenu (${articles.length + posts.length})`]] as const).map(([k, l]) => (
+          <button
+            key={k}
+            onClick={() => setOnglet(k)}
+            role="tab"
+            aria-selected={onglet === k}
+            className={onglet === k ? 'is-actif' : ''}
+          >
+            {l}
+          </button>
+        ))}
       </div>
 
       <ClientEditModal
@@ -190,6 +242,7 @@ export default function ClientDetailPage() {
         </div>
       )}
 
+      {onglet === 'resume' && (<>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div className="card">
           <h2 className="text-xl font-bold mb-4">Fiche client</h2>
@@ -199,7 +252,7 @@ export default function ClientDetailPage() {
             <div className="flex justify-between"><dt className="text-gray-600">Style</dt><dd>{client.style || '-'}</dd></div>
             <div className="flex justify-between"><dt className="text-gray-600">Public cible</dt><dd>{client.public_cible || '-'}</dd></div>
             <div className="flex justify-between"><dt className="text-gray-600">Tone de voix</dt><dd>{client.tone_voix || '-'}</dd></div>
-            <div className="flex justify-between"><dt className="text-gray-600">Statut</dt><dd><span className={`badge ${client.statut === 'actif' ? 'badge-success' : 'badge-warning'}`}>{client.statut}</span></dd></div>
+            <div className="flex justify-between"><dt className="text-gray-600">Statut</dt><dd><span className={`badge ${BADGE_STATUT_CLIENT[client.statut || ''] || 'badge-neutral'}`}>{libelleStatut(client.statut)}</span></dd></div>
             <div className="flex justify-between items-center">
               <dt className="text-gray-600">Site</dt>
               <dd className="flex items-center gap-2">
@@ -287,19 +340,27 @@ export default function ClientDetailPage() {
         </div>
       )}
 
+      </>)}
+
+      {onglet === 'devis' && (<>
       <DevisPanel client={client} ouvrir={ouvrirDevis} onChange={() => setVersionPaiement((v) => v + 1)} />
 
       <EcheancierPanel key={versionPaiement} client={client} />
       <HistoriqueMails client={client} />
 
+      <PaymentLinkGenerator client={client} />
+      </>)}
+
+      {onglet === 'site' && (<>
       <ProjetPanel key={`projet-${versionPaiement}`} client={client} onChange={async () => {
         const [c] = await fetchAdminData<Client>('clients', { id })
         if (c) setClient(c)
         setVersionPaiement((v) => v + 1)
       }} />
 
-      <PaymentLinkGenerator client={client} />
+      </>)}
 
+      {onglet === 'contenu' && (<>
       <div className="card">
         <h2 className="text-xl font-bold mb-1">Plan éditorial</h2>
         <p className="text-sm text-gray-500">
@@ -432,6 +493,7 @@ export default function ClientDetailPage() {
           </div>
         )}
       </div>
+      </>)}
     </div>
   )
 }

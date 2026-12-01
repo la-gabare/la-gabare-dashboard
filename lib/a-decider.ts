@@ -1,6 +1,7 @@
 // « À décider » : ce qui attend une action de Louis ou de son frère, classé par urgence.
 // Fonction pure (testable) + chargement Supabase. Aucune donnée personnelle (ni e-mail ni téléphone).
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { cleDomaine } from '@/lib/client-prospect'
 
 export type Urgence = 'haute' | 'normale'
 export type ElementADecider = {
@@ -33,9 +34,12 @@ const jours = (depuis: string | null | undefined, maintenant: number) =>
 export function construireADecider(d: Donnees, maintenant = Date.now()): ElementADecider[] {
   const nom = (id?: number | null) => (id != null && d.noms_clients[id]) || 'Client'
   const liste: ElementADecider[] = []
+  // Une demande d'un domaine déjà client n'est plus à traiter (évite « sans réponse » sur un client actif)
+  const clesClients = new Set(Object.values(d.noms_clients).map(cleDomaine).filter(Boolean))
 
   for (const l of d.leads) {
     const statut = l.statut || 'reception'
+    if (statut === 'client' || statut === 'archive' || clesClients.has(cleDomaine(l.domaine || l.nom))) continue
     const age = jours(statut === 'mail_envoye' ? l.mail_envoye_at || l.created_at : l.created_at, maintenant)
     const nouveau = statut === 'reception'
     if (!nouveau && !(statut === 'mail_envoye' && age >= 3) && statut !== 'relance') continue
@@ -66,12 +70,16 @@ export function construireADecider(d: Donnees, maintenant = Date.now()): Element
     })
   }
 
-  for (const p of d.prospects || []) {
-    if (p.stade !== 'pret' && p.stade !== 'repondu') continue
+  // Prospect qui a répondu : une ligne chacun ; maquettes prêtes : une seule ligne groupée (sinon elles noient le reste)
+  const prospects = (d.prospects || []).filter((p) => !clesClients.has(cleDomaine(p.nom)))
+  for (const p of prospects.filter((x) => x.stade === 'repondu')) {
+    liste.push({ type: 'prospect', titre: p.nom, detail: 'A répondu : à traiter', urgence: 'haute', lien: '/pipeline' })
+  }
+  const prets = prospects.filter((x) => x.stade === 'pret')
+  if (prets.length) {
     liste.push({
-      type: 'prospect', titre: p.nom,
-      detail: p.stade === 'repondu' ? 'A répondu : à traiter' : 'Dossier prêt : à valider avant envoi',
-      urgence: p.stade === 'repondu' ? 'haute' : 'normale', lien: '/pipeline',
+      type: 'prospect', titre: `${prets.length} maquette${prets.length > 1 ? 's prêtes' : ' prête'} à envoyer`,
+      detail: prets.slice(0, 3).map((p) => p.nom).join(', ') + (prets.length > 3 ? '…' : ''), urgence: 'normale', lien: '/pipeline',
     })
   }
 
@@ -87,8 +95,10 @@ export function construireADecider(d: Donnees, maintenant = Date.now()): Element
     liste.push({ type: 'tache', titre: t.titre, detail: enRetard ? 'Échéance dépassée' : 'Priorité haute', urgence: 'haute', lien: '/taches', client_id: t.client_id ?? null })
   }
 
+  // Urgence d'abord, puis l'argent (paiement, devis), puis les personnes qui attendent, puis la prospection
   const rang = { haute: 0, normale: 1 }
-  return liste.sort((a, b) => rang[a.urgence] - rang[b.urgence])
+  const ordre: Record<ElementADecider['type'], number> = { echeance: 0, devis: 1, lead: 2, tache: 3, texte: 4, prospect: 5 }
+  return liste.sort((a, b) => rang[a.urgence] - rang[b.urgence] || ordre[a.type] - ordre[b.type])
 }
 
 export async function chargerADecider(): Promise<ElementADecider[]> {

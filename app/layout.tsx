@@ -16,7 +16,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="fr">
-      <body className="bg-gray-50">
+      <body className="bg-[var(--bg)]">
         <div className="flex flex-col md:flex-row h-screen">
           <Sidebar />
           <main className="flex-1 overflow-auto pb-20 md:pb-0">
