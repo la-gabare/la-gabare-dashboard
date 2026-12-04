@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Home, Target, Users, BookOpen, CheckSquare, Mail, Inbox, HelpCircle } from 'lucide-react'
+import { Home, Target, Users, BookOpen, CheckSquare, Mail, Inbox, HelpCircle, FolderLock } from 'lucide-react'
 
 // Le menu suit le parcours d'un domaine : on trouve des vignerons (Vendre), puis on s'occupe de ceux qui ont signé (Suivre).
 const groupes = [
@@ -25,6 +25,10 @@ const groupes = [
       { icon: BookOpen, label: 'Contenu', court: 'Contenu', href: '/contenu', aide: 'Articles, posts, newsletters' },
       { icon: CheckSquare, label: 'Tâches', court: 'Tâches', href: '/taches', aide: 'Votre liste à faire' },
     ],
+  },
+  {
+    titre: 'Société',
+    items: [{ icon: FolderLock, label: 'Documents', court: 'Documents', href: '/documents', aide: 'Documents administratifs importants (privés)' }],
   },
 ]
 
