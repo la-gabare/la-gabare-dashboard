@@ -87,6 +87,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.redirect(`${REDIRECT_BASE}?social_connect=success`)
   } catch (err) {
     console.error('Instagram OAuth callback error:', err)
-    return NextResponse.redirect(`${REDIRECT_BASE}?social_connect=error`)
+    const raison = (err instanceof Error ? err.message : 'inconnue').slice(0, 200)
+    return NextResponse.redirect(`${REDIRECT_BASE}?social_connect=error&raison=${encodeURIComponent(raison)}`)
   }
 }
