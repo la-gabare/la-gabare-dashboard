@@ -10,14 +10,17 @@ export async function GET(req: NextRequest) {
   const state = searchParams.get('state')
   const oauthError = searchParams.get('error')
 
+  const echec = (raison: string) =>
+    NextResponse.redirect(`${REDIRECT_BASE}?social_connect=error&raison=${encodeURIComponent(raison.slice(0, 200))}`)
+
   if (oauthError || !code || !state) {
-    return NextResponse.redirect(`${REDIRECT_BASE}?social_connect=error`)
+    return echec(`retour Meta incomplet : error=${oauthError || '-'} ${searchParams.get('error_description') || ''} code=${code ? 'oui' : 'non'} state=${state ? 'oui' : 'non'}`)
   }
 
   // Identify the client from the state param (their Supabase access token)
   const { data: userData, error: userError } = await supabaseAdmin.auth.getUser(state)
   if (userError || !userData.user?.email) {
-    return NextResponse.redirect(`${REDIRECT_BASE}?social_connect=error`)
+    return echec(`session non reconnue : ${userError?.message || 'pas d\'e-mail'}`)
   }
 
   const { data: clients } = await supabaseAdmin
@@ -29,7 +32,7 @@ export async function GET(req: NextRequest) {
 
   const client = clients?.[0]
   if (!client) {
-    return NextResponse.redirect(`${REDIRECT_BASE}?social_connect=error`)
+    return echec(`aucun client avec l'e-mail ${userData.user.email}`)
   }
 
   const appId = process.env.META_APP_ID
