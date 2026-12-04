@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Home, Target, Users, BookOpen, CheckSquare, Mail, Inbox, HelpCircle, FolderLock } from 'lucide-react'
+import { Home, Target, Users, BookOpen, CheckSquare, Mail, Inbox, MapPin, HelpCircle, FolderLock } from 'lucide-react'
 
 // Le menu suit le parcours d'un domaine : on trouve des vignerons (Vendre), puis on s'occupe de ceux qui ont signé (Suivre).
 const groupes = [
@@ -14,6 +14,7 @@ const groupes = [
     titre: 'Vendre',
     items: [
       { icon: Target, label: 'Pipeline', court: 'Pipeline', href: '/pipeline', aide: 'Domaines à démarcher' },
+      { icon: MapPin, label: 'Carte', court: 'Carte', href: '/carte', aide: 'Domaines à démarcher, par région' },
       { icon: Mail, label: 'Campagne', court: 'Campagne', href: '/campagne', aide: 'Envois de mails groupés' },
       { icon: Inbox, label: 'Demandes', court: 'Demandes', href: '/leads', aide: 'Vignerons qui ont répondu' },
     ],
