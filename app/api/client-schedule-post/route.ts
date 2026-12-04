@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getClientFromRequest } from '@/lib/auth-client'
 import { withCors, corsPreflight } from '@/lib/cors'
+import { estCarrousel, imagesDuPost } from '@/lib/carrousel-media'
 import { notifier } from '@/lib/notifier'
 
 export async function OPTIONS() {
@@ -24,7 +25,7 @@ export async function POST(req: NextRequest) {
 
   const { data: post } = await supabaseAdmin
     .from('posts')
-    .select('id, client_id, media_url, status, date_publication_prevue')
+    .select('*')
     .eq('id', post_id)
     .single()
 
@@ -36,6 +37,10 @@ export async function POST(req: NextRequest) {
   }
   if (!post.media_url) {
     return withCors(NextResponse.json({ error: "Envoyez d'abord une photo ou une vidéo pour ce post." }, { status: 400 }))
+  }
+
+  if (estCarrousel(post) && imagesDuPost(post).length < 2) {
+    return withCors(NextResponse.json({ error: 'Un carrousel demande au moins 2 images.' }, { status: 400 }))
   }
 
   const { data: compte } = await supabaseAdmin

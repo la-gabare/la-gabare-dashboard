@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getClientFromRequest } from '@/lib/auth-client'
 import { withCors, corsPreflight } from '@/lib/cors'
+import { estCarrousel, imagesDuPost, MAX_CARROUSEL } from '@/lib/carrousel-media'
 
 export async function OPTIONS() {
   return corsPreflight()
@@ -24,7 +25,7 @@ export async function POST(req: NextRequest) {
 
   const { data: post } = await supabaseAdmin
     .from('posts')
-    .select('id, client_id')
+    .select('*')
     .eq('id', postId)
     .single()
 
@@ -34,9 +35,20 @@ export async function POST(req: NextRequest) {
 
   const { data: publicUrlData } = supabaseAdmin.storage.from('client-media').getPublicUrl(path)
 
+  const champs: Record<string, unknown> = { media_url: publicUrlData.publicUrl, status: 'media_recu' }
+  if (estCarrousel(post)) {
+    const actuelles = imagesDuPost(post)
+    if (actuelles.length >= MAX_CARROUSEL) {
+      return withCors(NextResponse.json({ error: `Un carrousel contient ${MAX_CARROUSEL} images au maximum.` }, { status: 400 }))
+    }
+    const liste = [...actuelles, publicUrlData.publicUrl]
+    champs.media_urls = liste
+    champs.media_url = liste[0]
+  }
+
   const { data: updated, error: updateError } = await supabaseAdmin
     .from('posts')
-    .update({ media_url: publicUrlData.publicUrl, status: 'media_recu' })
+    .update(champs)
     .eq('id', postId)
     .select()
     .single()

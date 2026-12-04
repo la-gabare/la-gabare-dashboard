@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { fetchAdminData } from '@/lib/admin-data'
 import { Article, Client } from '@/lib/types'
+import MultiImageUploader from './MultiImageUploader'
 
 const MdEditor = dynamic(() => import('@uiw/react-md-editor'), { ssr: false })
 
@@ -30,6 +31,7 @@ export default function ArticlesPanel() {
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState({ client_id: '', titre: '', angle: '', contenu: '', date_publication_prevue: '', image_url: '' })
   const [uploading, setUploading] = useState(false)
+  const [galerie, setGalerie] = useState<string[]>([])
   const [contentMode, setContentMode] = useState<'markdown' | 'html'>('markdown')
 
   const fetchData = async () => {
@@ -92,10 +94,12 @@ export default function ArticlesPanel() {
         date_publication_prevue: form.date_publication_prevue || null,
         status: 'brouillon',
         image_url: form.image_url || null,
+        ...(galerie.length > 0 ? { images: galerie } : {}),
       }),
     })
     if (res.ok) {
       setForm({ client_id: '', titre: '', angle: '', contenu: '', date_publication_prevue: '', image_url: '' })
+      setGalerie([])
       setShowForm(false)
       fetchData()
     } else {
@@ -259,6 +263,10 @@ export default function ArticlesPanel() {
             {form.image_url && (
               <p className="text-sm text-green-600">✓ URL définie</p>
             )}
+          </div>
+          <div className="space-y-2">
+            <label className="block text-sm font-semibold">Galerie (images supplémentaires, affichées à la fin de l&apos;article)</label>
+            <MultiImageUploader urls={galerie} onChange={setGalerie} type="article" max={10} onBusyChange={setUploading} />
           </div>
           <button onClick={createArticle} className="btn-primary" disabled={uploading}>
             {uploading ? 'Upload...' : 'Créer'}

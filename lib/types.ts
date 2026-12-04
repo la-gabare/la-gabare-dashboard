@@ -146,6 +146,8 @@ export interface Article {
   status?: string
   date_publication_reelle?: string
   plan_editorial_valide?: boolean
+  image_url?: string
+  images?: string[]
 }
 
 export interface Post {
@@ -162,6 +164,7 @@ export interface Post {
   status?: string
   date_publication_reelle?: string
   media_url?: string
+  media_urls?: string[]
   consignes_media?: string
 }
 

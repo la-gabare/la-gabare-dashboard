@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { fetchAdminData } from '@/lib/admin-data'
 import { Post, Client } from '@/lib/types'
+import MultiImageUploader from './MultiImageUploader'
 
 const MdEditor = dynamic(() => import('@uiw/react-md-editor'), { ssr: false })
 
@@ -25,6 +26,7 @@ export default function PostsPanel() {
     media_url: '',
     consignes_media: '',
   })
+  const [mediaUrls, setMediaUrls] = useState<string[]>([])
   const [uploading, setUploading] = useState(false)
   const [contentMode, setContentMode] = useState<'markdown' | 'html'>('markdown')
   const [publishingId, setPublishingId] = useState<number | null>(null)
@@ -77,6 +79,11 @@ export default function PostsPanel() {
       alert('Client et contenu requis')
       return
     }
+    const carrousel = form.format === 'carrousel'
+    if (carrousel && (mediaUrls.length < 2 || mediaUrls.length > 10)) {
+      alert('Un carrousel demande 2 à 10 images.')
+      return
+    }
     const res = await fetch('/api/posts', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -88,12 +95,14 @@ export default function PostsPanel() {
         cta: form.cta || null,
         date_publication_prevue: form.date_publication_prevue || null,
         status: 'brouillon',
-        media_url: form.media_url || null,
+        media_url: carrousel ? mediaUrls[0] : form.media_url || null,
+        ...(carrousel ? { media_urls: mediaUrls } : {}),
         consignes_media: form.consignes_media || null,
       }),
     })
     if (res.ok) {
       setForm({ client_id: '', contenu: '', reseau: 'instagram', format: 'photo', cta: '', date_publication_prevue: '', media_url: '', consignes_media: '' })
+      setMediaUrls([])
       setShowForm(false)
       fetchData()
     } else {
@@ -279,29 +288,36 @@ export default function PostsPanel() {
             onChange={(e) => setForm({ ...form, date_publication_prevue: e.target.value })}
             className="w-full px-3 py-2 border rounded-lg"
           />
-          <div className="space-y-2">
-            <label className="block text-sm font-semibold">Photo/Vidéo</label>
-            <div className="flex gap-2">
-              <input
-                type="file"
-                accept="image/*,video/*"
-                onChange={handleMediaUpload}
-                disabled={uploading}
-                className="flex-1 px-3 py-2 border rounded-lg"
-              />
-              {uploading && <span className="px-3 py-2 text-sm text-gray-600">Upload...</span>}
+          {form.format === 'carrousel' ? (
+            <div className="space-y-2">
+              <label className="block text-sm font-semibold">Images du carrousel (2 à 10)</label>
+              <MultiImageUploader urls={mediaUrls} onChange={setMediaUrls} type="post" max={10} onBusyChange={setUploading} />
             </div>
-            <input
-              type="text"
-              placeholder="Ou coller une URL de media"
-              value={form.media_url}
-              onChange={(e) => setForm({ ...form, media_url: e.target.value })}
-              className="w-full px-3 py-2 border rounded-lg text-sm"
-            />
-            {form.media_url && (
-              <p className="text-sm text-green-600">✓ URL définie</p>
-            )}
-          </div>
+          ) : (
+            <div className="space-y-2">
+              <label className="block text-sm font-semibold">Photo/Vidéo</label>
+              <div className="flex gap-2">
+                <input
+                  type="file"
+                  accept="image/*,video/*"
+                  onChange={handleMediaUpload}
+                  disabled={uploading}
+                  className="flex-1 px-3 py-2 border rounded-lg"
+                />
+                {uploading && <span className="px-3 py-2 text-sm text-gray-600">Upload...</span>}
+              </div>
+              <input
+                type="text"
+                placeholder="Ou coller une URL de media"
+                value={form.media_url}
+                onChange={(e) => setForm({ ...form, media_url: e.target.value })}
+                className="w-full px-3 py-2 border rounded-lg text-sm"
+              />
+              {form.media_url && (
+                <p className="text-sm text-green-600">✓ URL définie</p>
+              )}
+            </div>
+          )}
           <button onClick={createPost} className="btn-primary" disabled={uploading}>
             {uploading ? 'Upload...' : 'Créer'}
           </button>
@@ -331,7 +347,16 @@ export default function PostsPanel() {
                 <tr key={p.id} className="border-b hover:bg-gray-50">
                   <td className="px-4 py-3 text-sm">{clientName(p.client_id)}</td>
                   <td className="px-4 py-3">
-                    {p.media_url ? (
+                    {p.media_urls && p.media_urls.length > 1 ? (
+                      <div className="flex items-center gap-1">
+                        <a href={p.media_urls[0]} target="_blank" rel="noopener noreferrer">
+                          <img src={p.media_urls[0]} alt="" className="w-14 h-14 object-cover rounded" />
+                        </a>
+                        {p.media_urls.length > 1 && (
+                          <span className="text-xs text-gray-600 font-semibold">+{p.media_urls.length - 1}</span>
+                        )}
+                      </div>
+                    ) : p.media_url ? (
                       isVideo(p.media_url) ? (
                         <video src={p.media_url} className="w-14 h-14 object-cover rounded" muted />
                       ) : (
