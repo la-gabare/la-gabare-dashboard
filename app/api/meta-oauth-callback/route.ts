@@ -76,6 +76,17 @@ export async function GET(req: NextRequest) {
       granular.find((g) => g.scope.startsWith('instagram') && g.target_ids?.length)?.target_ids?.[0]
     const essais: string[] = []
 
+    // Fallback 0: the unified-login token is "Instagram compatible": ask Instagram who it is.
+    if (!igId) {
+      const r = await (await fetch(`https://graph.instagram.com/v21.0/me?fields=user_id,username&access_token=${token}`)).json()
+      igId = r.user_id || r.id
+      essais.push(`igme=${r.error?.message || (igId ? 'ok' : 'vide')}`)
+    }
+    if (!igId) {
+      const r = await (await fetch(`${GRAPH}/me?fields=id,name&access_token=${token}`)).json()
+      essais.push(`fbme=${r.error?.message || `${r.name || ''}#${r.id || ''}`}`)
+    }
+
     // Fallback 1: Instagram account linked to a Facebook Page
     if (!igId) {
       const r = await (await fetch(`${GRAPH}/me/accounts?fields=instagram_business_account&access_token=${token}`)).json()
