@@ -70,10 +70,35 @@ export async function GET(req: NextRequest) {
     }))
     const dbg = await dbgRes.json()
     const granular: { scope: string; target_ids?: string[] }[] = dbg.data?.granular_scopes || []
-    const igId =
+    let igId: string | undefined =
       granular.find((g) => g.scope === 'instagram_content_publish')?.target_ids?.[0] ||
-      granular.find((g) => g.scope === 'instagram_basic')?.target_ids?.[0]
-    if (!igId) throw new Error('Aucun compte Instagram autorisé dans la connexion')
+      granular.find((g) => g.scope === 'instagram_basic')?.target_ids?.[0] ||
+      granular.find((g) => g.scope.startsWith('instagram') && g.target_ids?.length)?.target_ids?.[0]
+    const essais: string[] = []
+
+    // Fallback 1: Instagram account linked to a Facebook Page
+    if (!igId) {
+      const r = await (await fetch(`${GRAPH}/me/accounts?fields=instagram_business_account&access_token=${token}`)).json()
+      igId = r.data?.find((p: { instagram_business_account?: { id: string } }) => p.instagram_business_account)?.instagram_business_account?.id
+      essais.push(`pages=${r.error?.message || (r.data || []).length}`)
+    }
+    // Fallback 2: Instagram accounts owned by the business portfolio picked in the dialog
+    if (!igId) {
+      const biz = await (await fetch(`${GRAPH}/me/businesses?fields=id&access_token=${token}`)).json()
+      essais.push(`portefeuilles=${biz.error?.message || (biz.data || []).length}`)
+      for (const b of biz.data || []) {
+        for (const edge of ['instagram_business_accounts', 'owned_instagram_accounts']) {
+          const r = await (await fetch(`${GRAPH}/${b.id}/${edge}?fields=id,username&access_token=${token}`)).json()
+          essais.push(`${edge}=${r.error?.message || (r.data || []).length}`)
+          if (r.data?.[0]?.id) { igId = r.data[0].id; break }
+        }
+        if (igId) break
+      }
+    }
+    if (!igId) {
+      const vus = granular.map((g) => `${g.scope}(${g.target_ids?.length || 0})`).join(',')
+      throw new Error(`Aucun compte Instagram autorisé dans la connexion. droits=[${vus}] ${essais.join(' ')}`)
+    }
 
     // 4. Store the connection (no Facebook Page involved).
     await supabaseAdmin.from('client_social_accounts').delete().eq('client_id', client.id)
@@ -90,7 +115,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.redirect(`${REDIRECT_BASE}?social_connect=success`)
   } catch (err) {
     console.error('Instagram OAuth callback error:', err)
-    const raison = (err instanceof Error ? err.message : 'inconnue').slice(0, 200)
+    const raison = (err instanceof Error ? err.message : 'inconnue').slice(0, 450)
     return NextResponse.redirect(`${REDIRECT_BASE}?social_connect=error&raison=${encodeURIComponent(raison)}`)
   }
 }
