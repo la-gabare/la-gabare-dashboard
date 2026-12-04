@@ -1,9 +1,8 @@
 import 'server-only'
 
-// Instagram Business accounts connected via direct Instagram Login are
-// published to through graph.instagram.com; Facebook Pages still use
-// graph.facebook.com.
-const IG_GRAPH = 'https://graph.instagram.com/v21.0'
+// Instagram accounts are connected through Facebook Login for Business
+// (unified login): everything goes through graph.facebook.com and the
+// Instagram account is addressed by its numeric id.
 const FB_GRAPH = 'https://graph.facebook.com/v21.0'
 
 type SocialAccount = {
@@ -44,7 +43,7 @@ async function waitUntilReady(containerId: string, accessToken: string) {
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     await new Promise((r) => setTimeout(r, 2000))
     const statusRes = await fetch(
-      `${IG_GRAPH}/${containerId}?fields=status_code&access_token=${accessToken}`
+      `${FB_GRAPH}/${containerId}?fields=status_code&access_token=${accessToken}`
     )
     const statusData = await statusRes.json()
     if (statusData.status_code === 'FINISHED') return
@@ -55,17 +54,14 @@ async function waitUntilReady(containerId: string, accessToken: string) {
   throw new Error('PROCESSING')
 }
 
-// With direct Instagram Login, the authenticated account is addressed as
-// "me" on graph.instagram.com — the numeric instagram_business_account_id
-// we store is for our own reference/lookups, not a valid path segment here.
 async function publishInstagramPhoto(account: SocialAccount, post: Post) {
-  const created = await graphPost(IG_GRAPH, `me/media`, {
+  const created = await graphPost(FB_GRAPH, `${account.instagram_business_account_id}/media`, {
     image_url: post.media_url,
     caption: post.contenu || '',
     access_token: account.access_token,
   })
   await waitUntilReady(created.id, account.access_token)
-  await graphPost(IG_GRAPH, `me/media_publish`, {
+  await graphPost(FB_GRAPH, `${account.instagram_business_account_id}/media_publish`, {
     creation_id: created.id,
     access_token: account.access_token,
   })
@@ -75,13 +71,13 @@ async function publishInstagramStory(account: SocialAccount, post: Post) {
   const mediaField = isVideoUrl(post.media_url || '')
     ? { video_url: post.media_url }
     : { image_url: post.media_url }
-  const created = await graphPost(IG_GRAPH, `me/media`, {
+  const created = await graphPost(FB_GRAPH, `${account.instagram_business_account_id}/media`, {
     ...mediaField,
     media_type: 'STORIES',
     access_token: account.access_token,
   })
   await waitUntilReady(created.id, account.access_token)
-  await graphPost(IG_GRAPH, `me/media_publish`, {
+  await graphPost(FB_GRAPH, `${account.instagram_business_account_id}/media_publish`, {
     creation_id: created.id,
     access_token: account.access_token,
   })
@@ -94,7 +90,7 @@ async function publishInstagramCarousel(account: SocialAccount, post: Post) {
   }
   const itemIds: string[] = []
   for (const url of urls) {
-    const item = await graphPost(IG_GRAPH, `me/media`, {
+    const item = await graphPost(FB_GRAPH, `${account.instagram_business_account_id}/media`, {
       image_url: url,
       is_carousel_item: true,
       access_token: account.access_token,
@@ -102,21 +98,21 @@ async function publishInstagramCarousel(account: SocialAccount, post: Post) {
     await waitUntilReady(item.id, account.access_token)
     itemIds.push(item.id)
   }
-  const parent = await graphPost(IG_GRAPH, `me/media`, {
+  const parent = await graphPost(FB_GRAPH, `${account.instagram_business_account_id}/media`, {
     media_type: 'CAROUSEL',
     children: itemIds.join(','),
     caption: post.contenu || '',
     access_token: account.access_token,
   })
   await waitUntilReady(parent.id, account.access_token)
-  await graphPost(IG_GRAPH, `me/media_publish`, {
+  await graphPost(FB_GRAPH, `${account.instagram_business_account_id}/media_publish`, {
     creation_id: parent.id,
     access_token: account.access_token,
   })
 }
 
 async function publishInstagramReel(account: SocialAccount, post: Post) {
-  const created = await graphPost(IG_GRAPH, `me/media`, {
+  const created = await graphPost(FB_GRAPH, `${account.instagram_business_account_id}/media`, {
     video_url: post.media_url,
     caption: post.contenu || '',
     media_type: 'REELS',
@@ -124,7 +120,7 @@ async function publishInstagramReel(account: SocialAccount, post: Post) {
     access_token: account.access_token,
   })
   await waitUntilReady(created.id, account.access_token)
-  await graphPost(IG_GRAPH, `me/media_publish`, {
+  await graphPost(FB_GRAPH, `${account.instagram_business_account_id}/media_publish`, {
     creation_id: created.id,
     access_token: account.access_token,
   })

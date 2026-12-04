@@ -32,47 +32,57 @@ export async function GET(req: NextRequest) {
     return NextResponse.redirect(`${REDIRECT_BASE}?social_connect=error`)
   }
 
-  const igAppId = process.env.INSTAGRAM_APP_ID
-  const igAppSecret = process.env.INSTAGRAM_APP_SECRET
+  const appId = process.env.META_APP_ID
+  const appSecret = process.env.META_APP_SECRET
+  const GRAPH = 'https://graph.facebook.com/v21.0'
 
   try {
-    // 1. Exchange the authorization code for a short-lived Instagram user token
-    // (Instagram's direct login token endpoint expects form-encoded POST, not query params)
-    const formBody = new URLSearchParams({
-      client_id: igAppId!,
-      client_secret: igAppSecret!,
-      grant_type: 'authorization_code',
+    // 1. Exchange the authorization code for a Facebook user token
+    const tokenRes = await fetch(`${GRAPH}/oauth/access_token?` + new URLSearchParams({
+      client_id: appId!,
+      client_secret: appSecret!,
       redirect_uri: REDIRECT_URI,
       code,
-    })
-    const tokenRes = await fetch('https://api.instagram.com/oauth/access_token', {
-      method: 'POST',
-      body: formBody,
-    })
+    }))
     const tokenData = await tokenRes.json()
     if (!tokenData.access_token) {
-      throw new Error(tokenData.error_message || 'No access token returned')
+      throw new Error(tokenData.error?.message || 'No access token returned')
     }
 
-    // 2. Exchange for a long-lived token (~60 days)
-    const longRes = await fetch(
-      `https://graph.instagram.com/access_token?grant_type=ig_exchange_token&client_secret=${igAppSecret}&access_token=${tokenData.access_token}`
-    )
+    // 2. Exchange for a long-lived token (~60 days; stays short-lived if Meta refuses)
+    const longRes = await fetch(`${GRAPH}/oauth/access_token?` + new URLSearchParams({
+      grant_type: 'fb_exchange_token',
+      client_id: appId!,
+      client_secret: appSecret!,
+      fb_exchange_token: tokenData.access_token,
+    }))
     const longData = await longRes.json()
-    const longLivedToken = longData.access_token || tokenData.access_token
+    const token: string = longData.access_token || tokenData.access_token
 
-    // 3. Store the connection. With direct Instagram Login there is no
-    // Facebook Page involved — the Instagram Business account authenticates
-    // on its own, so facebook_page_id stays null.
+    // 3. Find the Instagram account the client picked in the login dialog:
+    // it is listed in the granular scopes of the token (instagram_basic target_ids).
+    const dbgRes = await fetch(`${GRAPH}/debug_token?` + new URLSearchParams({
+      input_token: token,
+      access_token: `${appId}|${appSecret}`,
+    }))
+    const dbg = await dbgRes.json()
+    const granular: { scope: string; target_ids?: string[] }[] = dbg.data?.granular_scopes || []
+    const igId =
+      granular.find((g) => g.scope === 'instagram_content_publish')?.target_ids?.[0] ||
+      granular.find((g) => g.scope === 'instagram_basic')?.target_ids?.[0]
+    if (!igId) throw new Error('Aucun compte Instagram autorisé dans la connexion')
+
+    // 4. Store the connection (no Facebook Page involved).
     await supabaseAdmin.from('client_social_accounts').delete().eq('client_id', client.id)
-    await supabaseAdmin.from('client_social_accounts').insert({
+    const { error: insertError } = await supabaseAdmin.from('client_social_accounts').insert({
       client_id: client.id,
       facebook_page_id: null,
       facebook_page_name: null,
-      instagram_business_account_id: String(tokenData.user_id),
-      access_token: longLivedToken,
+      instagram_business_account_id: String(igId),
+      access_token: token,
       connected_at: new Date().toISOString(),
     })
+    if (insertError) throw new Error(insertError.message)
 
     return NextResponse.redirect(`${REDIRECT_BASE}?social_connect=success`)
   } catch (err) {
