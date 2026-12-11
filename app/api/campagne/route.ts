@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { sendMail } from '@/lib/mailer'
 import { EMAIL_RE } from '@/lib/mail-maquette'
 import { htmlMailPresentation, messagePresentation, messageRelance, objetPour, objetRelance } from '@/lib/mail-presentation'
+import { genererPhrase } from '@/lib/phrase-perso'
 import { LIMITE_JOUR, debutJourneeParis, messageAPersonnaliser, relanceDue, restantAujourdhui } from '@/lib/campagne'
 
 export const dynamic = 'force-dynamic'
@@ -86,9 +87,11 @@ export async function POST(req: NextRequest) {
   }
 
   if (b.action === 'proposition') {
-    const { data: d } = await supabaseAdmin.from('campagne_destinataires').select('nom').eq('id', b.id).single()
+    const { data: d } = await supabaseAdmin.from('campagne_destinataires').select('nom, appellation, commune, site, indices').eq('id', b.id).single()
     if (!d) return NextResponse.json({ error: 'Destinataire introuvable' }, { status: 404 })
-    return NextResponse.json({ objet: objetPour(d.nom), message: messagePresentation(d.nom) })
+    // Phrase tirée des faits de l'audit, à relire : sans fait exploitable, les crochets restent et l'envoi est bloqué.
+    const gen = await genererPhrase(d)
+    return NextResponse.json({ objet: objetPour(d.nom), message: messagePresentation(d.nom, gen?.phrase), phrase: gen?.origine ?? 'aucune' })
   }
 
   if (!objet || !message) return NextResponse.json({ error: 'Objet et message obligatoires' }, { status: 400 })

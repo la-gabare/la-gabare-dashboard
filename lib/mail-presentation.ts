@@ -14,10 +14,10 @@ export function objetPour(nom?: string | null): string {
 
 // Message type : la phrase entre crochets est un fait vrai et vérifié sur le domaine, à écrire avant l'envoi.
 // La signature d'Alexandre s'ajoute toute seule.
-export function messagePresentation(nom?: string | null): string {
+export function messagePresentation(nom?: string | null, phrase?: string | null): string {
   return `Bonjour,
 
-${nom ? `[Un fait vrai et précis sur ${nom}.]` : '[Un fait vrai et précis sur le domaine.]'}
+${phrase || (nom ? `[Un fait vrai et précis sur ${nom}.]` : '[Un fait vrai et précis sur le domaine.]')}
 
 Je suis Alexandre, je crée des sites pour des domaines de la Loire uniquement. Si vous le souhaitez, je vous envoie un aperçu de ce que pourrait être le vôtre, fait à partir de ce qui est public. Sans engagement, rien n'est publié.
 

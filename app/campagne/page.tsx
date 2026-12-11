@@ -106,8 +106,9 @@ function Redaction({ d, relance, restant, onFermer }: { d: Dest; relance: boolea
   const [info, setInfo] = useState('')
   const [erreur, setErreur] = useState('')
   const [occupe, setOccupe] = useState(false)
+  const [phrase, setPhrase] = useState('')
 
-  useEffect(() => { appel({ action: relance ? 'proposition-relance' : 'proposition', id: d.id }).then((r) => { if (r.j) { setObjet(r.j.objet); setMessage(r.j.message) } else setErreur(r.erreur!) }) }, [d.id, relance])
+  useEffect(() => { appel({ action: relance ? 'proposition-relance' : 'proposition', id: d.id }).then((r) => { if (r.j) { setObjet(r.j.objet); setMessage(r.j.message); setPhrase(r.j.phrase || '') } else setErreur(r.erreur!) }) }, [d.id, relance])
 
   const lancer = async (corps: object, suite: (j: Record<string, string>) => void) => {
     setOccupe(true); setErreur(''); setInfo('')
@@ -131,7 +132,7 @@ function Redaction({ d, relance, restant, onFermer }: { d: Dest; relance: boolea
               <input value={objet} onChange={(e) => setObjet(e.target.value)} className="w-full px-3 py-2 border rounded mt-1" /></label>
             <label className="block"><span className="font-semibold">Message</span>
               <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={13} className="w-full px-3 py-2 border rounded mt-1" /></label>
-            <p className="text-xs text-gray-500">Remplacez la phrase entre crochets par une phrase personnelle. La mention « stop » et votre signature sont ajoutés automatiquement.</p>
+            <p className="text-xs text-gray-500">{phrase === 'ia' ? 'La phrase d\'accroche a été rédigée à partir de ce que l\'audit a relevé : relisez-la et vérifiez-la sur le site avant d\'envoyer. ' : phrase === 'secours' ? 'La phrase d\'accroche vient d\'un modèle fixe, tiré de l\'audit : vérifiez-la sur le site avant d\'envoyer. ' : phrase === 'aucune' ? 'L\'audit n\'a rien relevé de précis sur ce domaine : remplacez la phrase entre crochets par un fait vrai (ouvrez son site ou cherchez-le sur Google). ' : ''}La mention « stop » et votre signature sont ajoutés automatiquement.</p>
             {erreur && <p className="text-red-600">{erreur}</p>}
             <div className="flex gap-2 justify-end">
               <button onClick={onFermer} className="px-3 py-2 border rounded">Annuler</button>
