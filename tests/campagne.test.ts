@@ -28,3 +28,24 @@ test('CSV : guillemets, adresses invalides écartées, SQL échappé et idempote
   const sql = sqlImport(l)
   assert.ok(sql.includes("'Domaine d''Or'") && sql.includes('on conflict (campagne, lower(email)) do nothing'))
 })
+
+import { relanceDue } from '@/lib/campagne'
+import { messageRelance, objetRelance } from '@/lib/mail-presentation'
+
+test('relances : J+7 puis 10 jours après, jamais si réponse, refus ou terminé', () => {
+  const now = new Date('2026-12-20T10:00:00Z')
+  const base = { statut: 'envoye', envoye_le: '2026-12-10T10:00:00Z', relances: 0, derniere_relance_le: null }
+  assert.equal(relanceDue(base, now), 1)
+  assert.equal(relanceDue({ ...base, envoye_le: '2026-12-15T10:00:00Z' }, now), null)
+  assert.equal(relanceDue({ ...base, relances: 1, derniere_relance_le: '2026-12-10T10:00:00Z' }, now), 2)
+  assert.equal(relanceDue({ ...base, relances: 1, derniere_relance_le: '2026-12-15T10:00:00Z' }, now), null)
+  assert.equal(relanceDue({ ...base, relances: 2 }, now), null)
+  for (const statut of ['a_repondu', 'rdv', 'refus', 'a_contacter', 'erreur']) assert.equal(relanceDue({ ...base, statut }, now), null)
+})
+
+test('messages de relance : prêts à partir, sans faux « Re: »', () => {
+  assert.ok(!messageAPersonnaliser(messageRelance(1, 'Domaine X', '2026-11-20T10:00:00Z')))
+  assert.ok(!messageAPersonnaliser(messageRelance(2)))
+  assert.ok(messageRelance(1, 'Domaine X', '2026-11-20T10:00:00Z').includes('20 novembre'))
+  assert.ok(!/^re:/i.test(objetRelance('Domaine X')))
+})

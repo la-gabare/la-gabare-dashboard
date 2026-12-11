@@ -2,7 +2,7 @@
 import { EMAIL_RE } from '@/lib/mail-maquette'
 
 export const LIMITE_JOUR = 30
-export const STATUTS = ['a_contacter', 'envoye', 'refus', 'erreur'] as const
+export const STATUTS = ['a_contacter', 'envoye', 'refus', 'erreur', 'a_repondu', 'rdv'] as const
 export type Statut = (typeof STATUTS)[number]
 
 // Minuit à Paris (début de la journée comptée pour le plafond d'envois), en instant UTC.
@@ -11,6 +11,21 @@ export function debutJourneeParis(now = new Date()): Date {
     .formatToParts(now).map((x) => [x.type, Number(x.value)]))
   const decalage = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(now.getTime() / 1000) * 1000
   return new Date(Date.UTC(p.year, p.month - 1, p.day) - decalage)
+}
+
+// Relances : J+7 après le premier mail, J+17 après lui (soit 10 jours après la première relance), puis plus rien.
+export const DELAI_RELANCE_JOURS = [7, 10] as const
+export const MAX_RELANCES = DELAI_RELANCE_JOURS.length
+
+export interface SuiviRelance { statut: string; envoye_le: string | null; relances: number; derniere_relance_le: string | null }
+
+// Numéro de la prochaine relance à envoyer (1 ou 2), ou null : pas envoyé, a répondu, refus, trop tôt ou terminé.
+export function relanceDue(d: SuiviRelance, now = new Date()): 1 | 2 | null {
+  if (d.statut !== 'envoye' || d.relances >= MAX_RELANCES) return null
+  const depuis = d.relances === 0 ? d.envoye_le : d.derniere_relance_le
+  if (!depuis) return null
+  const jours = (now.getTime() - new Date(depuis).getTime()) / 86400000
+  return jours >= DELAI_RELANCE_JOURS[d.relances] ? ((d.relances + 1) as 1 | 2) : null
 }
 
 export const restantAujourdhui = (dejaEnvoyes: number) => Math.max(0, LIMITE_JOUR - dejaEnvoyes)
