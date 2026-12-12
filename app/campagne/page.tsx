@@ -14,6 +14,23 @@ async function appel(corps: object) {
   return r.ok ? { j } : { erreur: (j.error as string) || 'Erreur' }
 }
 
+const suiviTexte = (d: Dest) => d.envoye_le
+  ? `${new Date(d.envoye_le).toLocaleDateString('fr-FR')}${d.relances > 0 ? ` · relance ${d.relances} le ${new Date(d.derniere_relance_le!).toLocaleDateString('fr-FR')}` : ''}`
+  : ''
+
+function Actions({ d, onEcrire, onSuivi, onRefus }: { d: Dest; onEcrire: (relance: boolean) => void; onSuivi: (a: 'repondu' | 'rdv') => void; onRefus: () => void }) {
+  const btn = 'text-sm px-3 py-2 rounded min-h-[44px] md:min-h-0 md:text-xs md:px-2 md:py-1'
+  return (
+    <>
+      {(d.statut === 'a_contacter' || d.statut === 'erreur') && <button onClick={() => onEcrire(false)} className={`${btn} bg-wine text-white font-semibold`}>Écrire</button>}
+      {relanceDue(d) !== null && <button onClick={() => onEcrire(true)} className={`${btn} bg-wine text-white font-semibold`}>Relance {relanceDue(d)}</button>}
+      {d.statut === 'envoye' && <button onClick={() => onSuivi('repondu')} className={`${btn} border`}>A répondu</button>}
+      {(d.statut === 'envoye' || d.statut === 'a_repondu') && <button onClick={() => onSuivi('rdv')} className={`${btn} border`}>Rdv</button>}
+      {d.statut !== 'refus' && <button onClick={onRefus} className={`${btn} border`}>Refus</button>}
+    </>
+  )
+}
+
 export default function CampagnePage() {
   const [etat, setEtat] = useState<Etat | null>(null)
   const [erreur, setErreur] = useState('')
@@ -47,7 +64,7 @@ export default function CampagnePage() {
   }
 
   return (
-    <div className="p-6 space-y-4">
+    <div className="p-3 md:p-6 space-y-4">
       <div>
         <h1 className="page-title">Campagne de présentation</h1>
         <p className="page-sub">Prospection par e-mail de domaines qui ne nous connaissent pas encore (ce n&apos;est pas la newsletter). Un mail à la fois, relu et validé par vous.</p>
@@ -55,19 +72,39 @@ export default function CampagnePage() {
       {erreur && <p className="text-red-600">{erreur}</p>}
       {etat && (
         <>
-          <div className="flex flex-wrap gap-3 items-center text-sm">
-            <span className="px-3 py-1 rounded bg-gray-100">Aujourd&apos;hui : <b>{etat.aujourdhui}</b> / {etat.limite} (reste {etat.restant})</span>
-            {(['a_contacter', 'a_relancer', 'envoye', 'a_repondu', 'refus', 'tous'] as const).map((f) => (
-              <button key={f} onClick={() => setFiltre(f)} className={`px-3 py-1 rounded border ${filtre === f ? 'bg-wine text-white' : ''}`}>
-                {f === 'tous' ? 'Tous' : f === 'a_relancer' ? 'À relancer' : LIBELLE[f]} ({etat.destinataires.filter((d) => correspond(d, f)).length})
-              </button>
-            ))}
-            <input value={recherche} onChange={(e) => setRecherche(e.target.value)} placeholder="Rechercher" className="px-3 py-1 border rounded" />
+          <div className="space-y-2 text-sm">
+            <span className="inline-block px-3 py-1 rounded bg-gray-100">Aujourd&apos;hui : <b>{etat.aujourdhui}</b> / {etat.limite} (reste {etat.restant})</span>
+            <div className="flex gap-2 overflow-x-auto pb-1 -mx-3 px-3 md:mx-0 md:px-0 md:flex-wrap">
+              {(['a_contacter', 'a_relancer', 'envoye', 'a_repondu', 'refus', 'tous'] as const).map((f) => (
+                <button key={f} onClick={() => setFiltre(f)} className={`shrink-0 whitespace-nowrap px-3 py-2 md:py-1 rounded border ${filtre === f ? 'bg-wine text-white' : ''}`}>
+                  {f === 'tous' ? 'Tous' : f === 'a_relancer' ? 'À relancer' : LIBELLE[f]} ({etat.destinataires.filter((d) => correspond(d, f)).length})
+                </button>
+              ))}
+            </div>
+            <input value={recherche} onChange={(e) => setRecherche(e.target.value)} placeholder="Rechercher" className="w-full md:w-72 px-3 py-2 border rounded" />
           </div>
           <p className="text-sm text-gray-600">
             Envoyés : <b>{etat.destinataires.filter((d) => ['envoye', 'a_repondu', 'rdv'].includes(d.statut)).length}</b> · Réponses : <b>{etat.destinataires.filter((d) => d.statut === 'a_repondu' || d.statut === 'rdv').length}</b> · Rendez-vous : <b>{etat.destinataires.filter((d) => d.statut === 'rdv').length}</b> · Refus : <b>{etat.destinataires.filter((d) => d.statut === 'refus').length}</b>
           </p>
-          <div className="overflow-x-auto border rounded">
+          <div className="md:hidden space-y-3">
+            {liste.map((d) => (
+              <div key={d.id} className="border rounded-lg p-3 space-y-2 bg-white">
+                <div className="flex justify-between gap-2 items-start">
+                  <b className="text-base leading-tight">{d.nom}</b>
+                  <span className="shrink-0 text-xs px-2 py-1 rounded bg-gray-100">{LIBELLE[d.statut]}</span>
+                </div>
+                <p className="text-sm text-gray-600">{[d.commune, d.appellation].filter(Boolean).join(' · ')}</p>
+                <p className="text-sm text-gray-500 break-all">{d.email}{d.site && <> · <a href={d.site} target="_blank" rel="noreferrer" className="text-wine underline">site</a></>}</p>
+                {suiviTexte(d) && <p className="text-xs text-gray-500">{suiviTexte(d)}</p>}
+                {d.indices && <p className="text-xs text-gray-500 line-clamp-3">{d.indices}</p>}
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <Actions d={d} onEcrire={(r) => setOuvert({ d, relance: r })} onSuivi={(a) => suivi(d, a)} onRefus={() => refuser(d)} />
+                </div>
+              </div>
+            ))}
+            {!liste.length && <p className="p-4 text-center text-gray-500">Aucun destinataire.</p>}
+          </div>
+          <div className="hidden md:block overflow-x-auto border rounded">
             <table className="w-full text-sm">
               <thead className="bg-gray-50 text-left"><tr><th className="p-2">Domaine</th><th className="p-2">Appellation</th><th className="p-2">Indices</th><th className="p-2">Statut</th><th className="p-2"></th></tr></thead>
               <tbody>
@@ -77,13 +114,7 @@ export default function CampagnePage() {
                     <td className="p-2">{d.appellation}</td>
                     <td className="p-2 text-xs text-gray-600 max-w-xs">{d.indices}</td>
                     <td className="p-2">{LIBELLE[d.statut]}{d.envoye_le && <><br /><span className="text-xs text-gray-500">{new Date(d.envoye_le).toLocaleDateString('fr-FR')}{d.relances > 0 && ` · relance ${d.relances} le ${new Date(d.derniere_relance_le!).toLocaleDateString('fr-FR')}`}</span></>}</td>
-                    <td className="p-2 whitespace-nowrap space-x-2">
-                      {(d.statut === 'a_contacter' || d.statut === 'erreur') && <button onClick={() => setOuvert({ d, relance: false })} className="text-xs px-2 py-1 bg-wine text-white rounded font-semibold">Écrire</button>}
-                      {relanceDue(d) !== null && <button onClick={() => setOuvert({ d, relance: true })} className="text-xs px-2 py-1 bg-wine text-white rounded font-semibold">Relance {relanceDue(d)}</button>}
-                      {d.statut === 'envoye' && <button onClick={() => suivi(d, 'repondu')} className="text-xs px-2 py-1 border rounded">A répondu</button>}
-                      {(d.statut === 'envoye' || d.statut === 'a_repondu') && <button onClick={() => suivi(d, 'rdv')} className="text-xs px-2 py-1 border rounded">Rdv</button>}
-                      {d.statut !== 'refus' && <button onClick={() => refuser(d)} className="text-xs px-2 py-1 border rounded">Refus</button>}
-                    </td>
+                    <td className="p-2 whitespace-nowrap space-x-2"><Actions d={d} onEcrire={(r) => setOuvert({ d, relance: r })} onSuivi={(a) => suivi(d, a)} onRefus={() => refuser(d)} /></td>
                   </tr>
                 ))}
                 {!liste.length && <tr><td colSpan={5} className="p-4 text-center text-gray-500">Aucun destinataire.</td></tr>}
@@ -118,8 +149,8 @@ function Redaction({ d, relance, restant, onFermer }: { d: Dest; relance: boolea
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-lg w-full max-w-3xl max-h-[92vh] overflow-y-auto p-5 space-y-3 text-sm">
+    <div className="fixed inset-0 z-50 bg-black/50 flex items-stretch md:items-center justify-center md:p-4">
+      <div className="bg-white md:rounded-lg w-full max-w-3xl h-full md:h-auto md:max-h-[92vh] overflow-y-auto p-4 md:p-5 space-y-3 text-base md:text-sm">
         <div className="flex justify-between items-center">
           <h3 className="text-lg font-bold">{relance ? 'Relance' : 'Présentation'} pour {d.nom}</h3>
           <button onClick={onFermer} className="text-gray-500 text-xl leading-none" aria-label="Fermer">×</button>
@@ -129,12 +160,12 @@ function Redaction({ d, relance, restant, onFermer }: { d: Dest; relance: boolea
         {etape === 'redaction' && (
           <>
             <label className="block"><span className="font-semibold">Objet</span>
-              <input value={objet} onChange={(e) => setObjet(e.target.value)} className="w-full px-3 py-2 border rounded mt-1" /></label>
+              <input value={objet} onChange={(e) => setObjet(e.target.value)} className="w-full px-3 py-2 border rounded mt-1 text-base md:text-sm" /></label>
             <label className="block"><span className="font-semibold">Message</span>
-              <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={13} className="w-full px-3 py-2 border rounded mt-1" /></label>
+              <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={12} className="w-full px-3 py-2 border rounded mt-1 text-base md:text-sm" /></label>
             <p className="text-xs text-gray-500">{phrase === 'claude' ? 'La phrase d\'accroche a été rédigée par Claude d\'après le site du domaine ou ce que l\'audit a relevé : relisez-la et vérifiez-la sur le site avant d\'envoyer. ' : phrase === 'secours' ? 'La phrase d\'accroche vient d\'un modèle fixe, tiré de l\'audit : vérifiez-la sur le site avant d\'envoyer. ' : phrase === 'aucune' ? 'L\'audit n\'a rien relevé de précis sur ce domaine : remplacez la phrase entre crochets par un fait vrai (ouvrez son site ou cherchez-le sur Google). ' : ''}La mention « stop » et votre signature sont ajoutés automatiquement.</p>
             {erreur && <p className="text-red-600">{erreur}</p>}
-            <div className="flex gap-2 justify-end">
+            <div className="flex flex-col-reverse md:flex-row gap-2 md:justify-end [&>button]:min-h-[44px] md:[&>button]:min-h-0">
               <button onClick={onFermer} className="px-3 py-2 border rounded">Annuler</button>
               <button onClick={() => lancer({ action: 'apercu', objet, message }, (j) => { setApercu(j.apercu); setEtape('apercu') })} disabled={occupe || !objet || !message} className="px-3 py-2 bg-wine text-white rounded disabled:opacity-50">Voir l&apos;aperçu</button>
             </div>
@@ -144,14 +175,14 @@ function Redaction({ d, relance, restant, onFermer }: { d: Dest; relance: boolea
         {etape === 'apercu' && (
           <>
             <p className="text-gray-500"><b>Rien n&apos;est parti.</b> Objet : {objet}</p>
-            <iframe title="Aperçu du mail" srcDoc={apercu} sandbox="" className="w-full h-[50vh] border rounded bg-gray-100" />
-            <div className="flex gap-2 items-center">
-              <input type="email" value={moi} onChange={(e) => setMoi(e.target.value)} placeholder="Votre adresse pour un test" className="flex-1 px-3 py-2 border rounded" />
+            <iframe title="Aperçu du mail" srcDoc={apercu} sandbox="" className="w-full h-[55vh] md:h-[50vh] border rounded bg-gray-100" />
+            <div className="flex flex-col md:flex-row gap-2 md:items-center">
+              <input type="email" value={moi} onChange={(e) => setMoi(e.target.value)} placeholder="Votre adresse pour un test" className="flex-1 px-3 py-2 border rounded text-base md:text-sm" />
               <button onClick={() => lancer({ action: 'test', to: moi, objet, message }, () => setInfo(`Test envoyé à ${moi}`))} disabled={occupe || !moi} className="px-3 py-2 border rounded disabled:opacity-50">M&apos;envoyer un test</button>
             </div>
             {info && <p className="text-green-700">{info}</p>}
             {erreur && <p className="text-red-600">{erreur}</p>}
-            <div className="flex gap-2 justify-end">
+            <div className="flex flex-col-reverse md:flex-row gap-2 md:justify-end [&>button]:min-h-[44px] md:[&>button]:min-h-0">
               <button onClick={() => setEtape('redaction')} className="px-3 py-2 border rounded">Modifier</button>
               <button onClick={() => lancer({ action: relance ? 'envoyer-relance' : 'envoyer', id: d.id, objet, message, confirme: true }, () => setEtape('envoye'))} disabled={occupe} className="px-3 py-2 bg-wine text-white rounded disabled:opacity-50">{occupe ? 'Envoi…' : `Valider et envoyer à ${d.email}`}</button>
             </div>
