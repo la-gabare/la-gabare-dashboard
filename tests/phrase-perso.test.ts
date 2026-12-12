@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { faitsDomaine, phraseSecours, phraseValide, genererPhrase } from '@/lib/phrase-perso'
+import { faitsDomaine, phraseSecours, phraseValide, choisirPhrase } from '@/lib/phrase-perso'
 import { messagePresentation } from '@/lib/mail-presentation'
 import { messageAPersonnaliser } from '@/lib/campagne'
 
@@ -20,13 +20,12 @@ test('phrase de secours : valide, avec appellation si connue', () => {
   assert.ok(phraseValide(p) && p.includes('Vouvray'))
 })
 
-test('sans clé API : phrase de secours ; sans fait : rien (crochets conservés)', async () => {
-  const cle = process.env.ANTHROPIC_API_KEY
-  delete process.env.ANTHROPIC_API_KEY
-  try {
-    assert.equal((await genererPhrase({ nom: 'A', site: '', indices: '' }))?.origine, 'secours')
-    assert.equal(await genererPhrase({ nom: 'A', site: 'https://a.fr', indices: 'adapté mobile' }), null)
-  } finally { if (cle) process.env.ANTHROPIC_API_KEY = cle }
+test('phrase du brouillon : celle de Claude si valide, sinon secours, sinon rien (crochets conservés)', () => {
+  const ok = 'Je n\'ai pas trouvé de site à votre nom, ce qui doit vous faire perdre des visiteurs.'
+  assert.deepEqual(choisirPhrase({ nom: 'A', site: '', indices: '', phrase_perso: ok }), { phrase: ok, origine: 'claude' })
+  assert.equal(choisirPhrase({ nom: 'A', site: '', indices: '', phrase_perso: '[à compléter]' })?.origine, 'secours')
+  assert.equal(choisirPhrase({ nom: 'A', site: '', indices: '' })?.origine, 'secours')
+  assert.equal(choisirPhrase({ nom: 'A', site: 'https://a.fr', indices: 'adapté mobile' }), null)
   assert.ok(messageAPersonnaliser(messagePresentation('A', null)))
   assert.ok(!messageAPersonnaliser(messagePresentation('A', 'Je n\'ai pas trouvé de site à votre nom.')))
 })

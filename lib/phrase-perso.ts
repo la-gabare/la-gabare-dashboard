@@ -1,5 +1,5 @@
 // Phrase personnelle du mail de présentation : un fait vrai sur le domaine, tiré de ce que l'audit a relevé en base.
-// Les faits sont extraits par des règles (pas par le modèle) ; Claude ne fait que les mettre en une phrase naturelle.
+// Les faits sont extraits par des règles ; la phrase est écrite par Claude (session Claude Code, enregistrée en base) ou, à défaut, tirée d'un modèle fixe.
 // Sans fait exploitable : aucune phrase, le message garde ses crochets et l'envoi reste bloqué.
 
 export interface DomaineAudit { nom: string; appellation?: string | null; commune?: string | null; site?: string | null; indices?: string | null }
@@ -46,32 +46,17 @@ export function phraseSecours(d: DomaineAudit, faits = faitsDomaine(d)): string 
 // Une phrase acceptable : une ligne, sans crochets, de longueur raisonnable.
 export const phraseValide = (s: string) => s.length >= 20 && s.length <= 320 && !/[\[\]\n]/.test(s)
 
-export const CONSIGNE = `Tu écris UNE phrase d'accroche pour un e-mail de prospection envoyé par Alexandre, qui crée des sites pour des domaines viticoles de la Loire.
+// Règles données à Claude quand on lui demande de préparer les phrases (session Claude Code, sans clé API) : scripts/phrases-campagne.ts.
+export const CONSIGNE = `UNE phrase d'accroche par domaine, pour un e-mail de prospection envoyé par Alexandre, qui crée des sites pour des domaines viticoles de la Loire.
 Règles strictes :
-- français, vouvoiement, à la première personne (« je »), 35 mots maximum, une seule phrase ;
-- tu t'appuies UNIQUEMENT sur les faits fournis ; tu n'ajoutes aucun autre détail (pas d'année, de chiffre, de cuvée, de démarche bio, de compliment inventé) ;
-- ton simple et respectueux, sans critique dure, sans promesse, sans mot « agence » ni « nous » ;
-- tu réponds par la phrase seule, sans guillemets.`
+- français, vouvoiement, à la première personne (« je »), 35 mots maximum, une seule phrase, sans crochets ni retour à la ligne ;
+- s'appuyer UNIQUEMENT sur les faits relevés par l'audit ; aucun autre détail (pas d'année, de chiffre, de cuvée, de démarche bio, de compliment inventé) ;
+- ton simple et respectueux, sans critique dure, sans promesse, sans mot « agence » ni « nous ».`
 
-// Appel au modèle (variable ANTHROPIC_API_KEY, déjà utilisée par l'audit gratuit). Toute erreur ou réponse douteuse -> phrase de secours.
-export async function genererPhrase(d: DomaineAudit): Promise<{ phrase: string; origine: 'ia' | 'secours' } | null> {
-  const faits = faitsDomaine(d)
-  const secours = phraseSecours(d, faits)
-  if (!secours) return null
-  if (!process.env.ANTHROPIC_API_KEY) return { phrase: secours, origine: 'secours' }
-  try {
-    const { default: Anthropic } = await import('@anthropic-ai/sdk')
-    const r = await new Anthropic().messages.create({
-      model: 'claude-haiku-4-5-20251001',
-      max_tokens: 200,
-      system: CONSIGNE,
-      messages: [{ role: 'user', content: `Domaine : ${d.nom}\nAppellation : ${d.appellation || 'non précisée'}\nFaits relevés (à reformuler, rien d'autre) :\n${faits.map((f) => `- ${SENS[f]}`).join('\n')}` }],
-    }, { timeout: 15_000, maxRetries: 1 })
-    const t = r.content.find((b) => b.type === 'text')
-    const phrase = t && t.type === 'text' ? t.text.trim().replace(/^["«\s]+|["»\s]+$/g, '') : ''
-    return phraseValide(phrase) ? { phrase, origine: 'ia' } : { phrase: secours, origine: 'secours' }
-  } catch (e) {
-    console.warn('phrase personnelle : secours utilisé', e instanceof Error ? e.message : e)
-    return { phrase: secours, origine: 'secours' }
-  }
+// Phrase du brouillon : celle préparée par Claude (colonne phrase_perso) si elle est valide, sinon la phrase de secours, sinon rien (crochets conservés).
+export function choisirPhrase(d: DomaineAudit & { phrase_perso?: string | null }): { phrase: string; origine: 'claude' | 'secours' } | null {
+  const prete = (d.phrase_perso || '').trim()
+  if (phraseValide(prete)) return { phrase: prete, origine: 'claude' }
+  const secours = phraseSecours(d)
+  return secours ? { phrase: secours, origine: 'secours' } : null
 }
