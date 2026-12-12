@@ -22,3 +22,13 @@ test('mail : texte simple sans bouton, mention stop après la signature, texte �
   assert.ok(html.includes('« stop »') && html.includes('&lt;b&gt;x&lt;/b&gt;'))
   assert.ok(html.indexOf('gabare:signature') < html.indexOf('« stop »'))
 })
+
+test('suivi : pixel et lien redirigé seulement avec un jeton, texte du lien inchangé', async () => {
+  const { LIEN_AUDIT } = await import('@/lib/mail-presentation')
+  const jeton = '11111111-2222-3333-4444-555555555555'
+  const sans = htmlMailPresentation(`Voir ${LIEN_AUDIT}`)
+  assert.ok(!sans.includes('<img') && sans.includes(`href="${LIEN_AUDIT}"`))
+  const avec = htmlMailPresentation(`Voir ${LIEN_AUDIT}`, jeton)
+  assert.ok(avec.includes(`/api/public/campagne/o/${jeton}`) && avec.includes(`href="https://admin.la-gabare.fr/api/public/campagne/c/${jeton}"`))
+  assert.ok(avec.includes(`>${LIEN_AUDIT}</a>`) && avec.includes('mesure son ouverture'))
+})

@@ -4,6 +4,7 @@ import { MARQUE_SIGNATURE, SANS, C } from '@/lib/mail-cadre'
 import { esc, messageEnHtml } from '@/lib/mail-maquette'
 
 export const LIEN_SITE = 'https://la-gabare.fr'
+import { urlClic, urlPixel } from '@/lib/suivi-campagne'
 export const LIEN_AUDIT = 'https://la-gabare.fr/audit-gratuit.html'
 
 export const objetPresentation = 'site de votre domaine'
@@ -25,9 +26,12 @@ Voulez-vous que je vous l'envoie ?`
 }
 
 // Texte simple : pas de bouton, pas d'en-tête. Le pied de page vient après la signature.
-export function htmlMailPresentation(message: string): string {
-  const pied = `<p style="margin:24px 0 0 0;${SANS};font-size:11px;line-height:1.6;color:${C.texte};">Votre adresse figure sur votre site ou dans l’annuaire de votre appellation. Pour ne plus recevoir de message de ma part, répondez « stop ».</p>`
-  return `<div style="max-width:560px;">${messageEnHtml(message).split(LIEN_AUDIT).join(`<a href="${LIEN_AUDIT}" style="color:${C.bordeaux};">${LIEN_AUDIT}</a>`)}${MARQUE_SIGNATURE}${pied}</div>`
+// `suiviToken` : seulement pour un vrai envoi (pas l'aperçu ni le test) ; il ajoute le pixel d'ouverture et fait passer le lien par l'admin.
+export function htmlMailPresentation(message: string, suiviToken?: string): string {
+  const pied = `<p style="margin:24px 0 0 0;${SANS};font-size:11px;line-height:1.6;color:${C.texte};">Votre adresse figure sur votre site ou dans l’annuaire de votre appellation. Pour ne plus recevoir de message de ma part, répondez « stop ».${suiviToken ? ' Ce message mesure son ouverture (image invisible).' : ''}</p>`
+  const lien = suiviToken ? urlClic(suiviToken) : LIEN_AUDIT
+  const pixel = suiviToken ? `<img src="${urlPixel(suiviToken)}" width="1" height="1" alt="" style="display:block;border:0;width:1px;height:1px;">` : ''
+  return `<div style="max-width:560px;">${messageEnHtml(message).split(LIEN_AUDIT).join(`<a href="${lien}" style="color:${C.bordeaux};">${LIEN_AUDIT}</a>`)}${MARQUE_SIGNATURE}${pied}${pixel}</div>`
 }
 
 const dateLongue = (iso: string | null | undefined) =>

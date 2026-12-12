@@ -4,12 +4,13 @@ import { sendMail } from '@/lib/mailer'
 import { EMAIL_RE } from '@/lib/mail-maquette'
 import { htmlMailPresentation, messagePresentation, messageRelance, objetPour, objetRelance } from '@/lib/mail-presentation'
 import { choisirPhrase } from '@/lib/phrase-perso'
+import { statsCampagne } from '@/lib/suivi-campagne'
 import { LIMITE_JOUR, debutJourneeParis, messageAPersonnaliser, relanceDue, restantAujourdhui } from '@/lib/campagne'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
-const COLONNES = 'id, nom, appellation, commune, site, email, telephone, indices, statut, envoye_le, erreur, relances, derniere_relance_le, phrase_perso'
+const COLONNES = 'id, nom, appellation, commune, site, email, telephone, indices, statut, envoye_le, erreur, relances, derniere_relance_le, phrase_perso, suivi'
 
 // Plafond commun : premiers mails et relances comptent ensemble.
 async function envoyesAujourdhui() {
@@ -25,7 +26,14 @@ export async function GET() {
   const { data, error } = await supabaseAdmin.from('campagne_destinataires').select(COLONNES).eq('campagne', 'presentation').order('nom').limit(2000)
   if (error) return NextResponse.json({ error: 'Table de la campagne absente : exécutez sql/campagnes.sql dans Supabase' }, { status: 404 })
   const aujourdhui = await envoyesAujourdhui()
-  return NextResponse.json({ destinataires: data, aujourdhui, limite: LIMITE_JOUR, restant: restantAujourdhui(aujourdhui) })
+  // Ouvertures et clics : absents tant que sql/campagne_suivi.sql n'est pas exécuté (la page marche sans).
+  const { data: evts } = await supabaseAdmin.from('campagne_evenements').select('destinataire_id, type').limit(50000)
+  const evenements = (evts ?? []) as { destinataire_id: number; type: 'ouverture' | 'clic' }[]
+  const ouverts = new Set(evenements.filter((e) => e.type === 'ouverture').map((e) => e.destinataire_id))
+  const clics = new Set(evenements.filter((e) => e.type === 'clic').map((e) => e.destinataire_id))
+  const stats = statsCampagne((data ?? []).map((d) => ({ id: d.id, statut: d.statut, suivi: !!d.suivi })), evenements)
+  const destinataires = (data ?? []).map((d) => ({ ...d, ouvert: d.suivi && ouverts.has(d.id), clic: d.suivi && clics.has(d.id) }))
+  return NextResponse.json({ destinataires, stats, aujourdhui, limite: LIMITE_JOUR, restant: restantAujourdhui(aujourdhui) })
 }
 
 // Un destinataire à la fois, en trois temps (aucun envoi groupé automatique) :
@@ -69,15 +77,15 @@ export async function POST(req: NextRequest) {
     if (b.confirme !== true || !objet || !message) return NextResponse.json({ error: 'Objet, message et confirmation obligatoires' }, { status: 400 })
     if (messageAPersonnaliser(message)) return NextResponse.json({ error: 'Remplacez ou supprimez la phrase entre crochets avant d\'envoyer' }, { status: 400 })
     if (restantAujourdhui(await envoyesAujourdhui()) === 0) return NextResponse.json({ error: `Plafond du jour atteint (${LIMITE_JOUR} mails). Reprenez demain.` }, { status: 429 })
-    const { data: d } = await supabaseAdmin.from('campagne_destinataires').select('statut, envoye_le, relances, derniere_relance_le, email').eq('id', b.id).single()
+    const { data: d } = await supabaseAdmin.from('campagne_destinataires').select('statut, envoye_le, relances, derniere_relance_le, email, suivi_token').eq('id', b.id).single()
     if (!d || !relanceDue(d)) return NextResponse.json({ error: 'Cette relance n\'est pas due (réponse, refus, trop tôt ou déjà faite)' }, { status: 409 })
     // Réservation avant l'envoi, conditionnée au compteur actuel : pas de double relance.
     const { data: pris } = await supabaseAdmin.from('campagne_destinataires')
-      .update({ relances: d.relances + 1, derniere_relance_le: new Date().toISOString() })
+      .update({ relances: d.relances + 1, derniere_relance_le: new Date().toISOString(), suivi: true })
       .eq('id', b.id).eq('statut', 'envoye').eq('relances', d.relances).select('id').maybeSingle()
     if (!pris) return NextResponse.json({ error: 'Relance déjà faite ou statut modifié' }, { status: 409 })
     try {
-      await sendMail(d.email, objet, htmlMailPresentation(message), { replyTo: process.env.SMTP_USER })
+      await sendMail(d.email, objet, htmlMailPresentation(message, d.suivi_token), { replyTo: process.env.SMTP_USER })
     } catch (e) {
       console.error('relance campagne', b.id, e)
       await supabaseAdmin.from('campagne_destinataires').update({ relances: d.relances, derniere_relance_le: d.derniere_relance_le }).eq('id', b.id)
@@ -112,11 +120,11 @@ export async function POST(req: NextRequest) {
 
   // Réservation avant l'envoi : un double clic ou deux onglets ne peuvent pas écrire deux fois au même domaine.
   const { data: pris } = await supabaseAdmin.from('campagne_destinataires')
-    .update({ statut: 'envoye', envoye_le: new Date().toISOString(), erreur: null })
-    .eq('id', b.id).in('statut', ['a_contacter', 'erreur']).select('id, email').maybeSingle()
+    .update({ statut: 'envoye', envoye_le: new Date().toISOString(), erreur: null, suivi: true })
+    .eq('id', b.id).in('statut', ['a_contacter', 'erreur']).select('id, email, suivi_token').maybeSingle()
   if (!pris) return NextResponse.json({ error: 'Ce domaine a déjà été contacté ou a refusé' }, { status: 409 })
   try {
-    await sendMail(pris.email, objet, htmlMailPresentation(message), { replyTo: process.env.SMTP_USER })
+    await sendMail(pris.email, objet, htmlMailPresentation(message, pris.suivi_token), { replyTo: process.env.SMTP_USER })
   } catch (e) {
     console.error('envoi campagne', pris.id, e)
     await supabaseAdmin.from('campagne_destinataires').update({ statut: 'erreur', envoye_le: null, erreur: 'Envoi impossible' }).eq('id', pris.id)

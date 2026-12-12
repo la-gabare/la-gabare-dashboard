@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { relanceDue } from '@/lib/campagne'
+import { pourcent, type Stats } from '@/lib/suivi-campagne'
 import { faitsDomaine, phraseValide } from '@/lib/phrase-perso'
 
-interface Dest { id: number; nom: string; appellation: string | null; commune: string | null; site: string | null; email: string; telephone: string | null; indices: string | null; statut: 'a_contacter' | 'envoye' | 'refus' | 'erreur' | 'a_repondu' | 'rdv'; envoye_le: string | null; erreur: string | null; relances: number; derniere_relance_le: string | null; phrase_perso: string | null }
-interface Etat { destinataires: Dest[]; aujourdhui: number; limite: number; restant: number }
+interface Dest { id: number; nom: string; appellation: string | null; commune: string | null; site: string | null; email: string; telephone: string | null; indices: string | null; statut: 'a_contacter' | 'envoye' | 'refus' | 'erreur' | 'a_repondu' | 'rdv'; envoye_le: string | null; erreur: string | null; relances: number; derniere_relance_le: string | null; phrase_perso: string | null; ouvert?: boolean; clic?: boolean }
+interface Etat { destinataires: Dest[]; stats?: Stats; aujourdhui: number; limite: number; restant: number }
 
 const LIBELLE = { a_contacter: 'À contacter', envoye: 'Envoyé', refus: 'Refus', erreur: 'Erreur', a_repondu: 'A répondu', rdv: 'Rendez-vous' } as const
 
@@ -114,9 +115,7 @@ export default function CampagnePage() {
             )}
             {message && <p className="text-green-700">{message}</p>}
           </div>
-          <p className="text-sm text-gray-600">
-            Envoyés : <b>{etat.destinataires.filter((d) => ['envoye', 'a_repondu', 'rdv'].includes(d.statut)).length}</b> · Réponses : <b>{etat.destinataires.filter((d) => d.statut === 'a_repondu' || d.statut === 'rdv').length}</b> · Rendez-vous : <b>{etat.destinataires.filter((d) => d.statut === 'rdv').length}</b> · Refus : <b>{etat.destinataires.filter((d) => d.statut === 'refus').length}</b>
-          </p>
+          {etat.stats && <Statistiques s={etat.stats} />}
           <div className="md:hidden space-y-3">
             {liste.map((d) => (
               <div key={d.id} className="border rounded-lg p-3 space-y-2 bg-white">
@@ -126,7 +125,7 @@ export default function CampagnePage() {
                 </div>
                 <p className="text-sm text-gray-600">{[d.commune, d.appellation].filter(Boolean).join(' · ')}</p>
                 <p className="text-sm text-gray-500 break-all">{d.email}{d.site && <> · <a href={d.site} target="_blank" rel="noreferrer" className="text-wine underline">site</a></>}</p>
-                {suiviTexte(d) && <p className="text-xs text-gray-500">{suiviTexte(d)}</p>}
+                {suiviTexte(d) && <p className="text-xs text-gray-500">{suiviTexte(d)}<Pastilles d={d} /></p>}
                 {d.indices && <p className="text-xs text-gray-500 line-clamp-3">{d.indices}</p>}
                 <div className="flex flex-wrap gap-2 pt-1">
                   <Actions d={d} onEcrire={(r) => { setChaine(null); setMessage(''); setOuvert({ d, relance: r }) }} onSuivi={(a) => suivi(d, a)} onRefus={() => refuser(d)} />
@@ -144,7 +143,7 @@ export default function CampagnePage() {
                     <td className="p-2"><b>{d.nom}</b><br /><span className="text-gray-500">{d.commune} · {d.email}</span>{d.site && <><br /><a href={d.site} target="_blank" rel="noreferrer" className="text-wine underline">site</a></>}</td>
                     <td className="p-2">{d.appellation}</td>
                     <td className="p-2 text-xs text-gray-600 max-w-xs">{d.indices}</td>
-                    <td className="p-2">{LIBELLE[d.statut]}{d.envoye_le && <><br /><span className="text-xs text-gray-500">{new Date(d.envoye_le).toLocaleDateString('fr-FR')}{d.relances > 0 && ` · relance ${d.relances} le ${new Date(d.derniere_relance_le!).toLocaleDateString('fr-FR')}`}</span></>}</td>
+                    <td className="p-2">{LIBELLE[d.statut]}{d.envoye_le && <><br /><span className="text-xs text-gray-500">{new Date(d.envoye_le).toLocaleDateString('fr-FR')}{d.relances > 0 && ` · relance ${d.relances} le ${new Date(d.derniere_relance_le!).toLocaleDateString('fr-FR')}`}<Pastilles d={d} /></span></>}</td>
                     <td className="p-2 whitespace-nowrap space-x-2"><Actions d={d} onEcrire={(r) => { setChaine(null); setMessage(''); setOuvert({ d, relance: r }) }} onSuivi={(a) => suivi(d, a)} onRefus={() => refuser(d)} /></td>
                   </tr>
                 ))}
@@ -155,6 +154,29 @@ export default function CampagnePage() {
         </>
       )}
       {ouvert && etat && <Redaction key={ouvert.d.id} d={ouvert.d} relance={ouvert.relance} restant={etat.restant} suite={chaine ? { reste: chaine.length, avancer } : undefined} onFermer={() => { setOuvert(null); setChaine(null); charger() }} />}
+    </div>
+  )
+}
+
+function Pastilles({ d }: { d: Dest }) {
+  return <>{d.ouvert && <span className="ml-2 text-green-700">● ouvert</span>}{d.clic && <span className="ml-2 text-blue-700">● clic</span>}</>
+}
+
+function Statistiques({ s }: { s: Stats }) {
+  const carte = (titre: string, valeur: string, detail: string) => (
+    <div className="border rounded-lg p-3 bg-white"><p className="text-xs text-gray-500">{titre}</p><p className="text-xl font-bold">{valeur}</p><p className="text-xs text-gray-500">{detail}</p></div>
+  )
+  return (
+    <div className="space-y-2">
+      <div className="grid grid-cols-2 md:grid-cols-6 gap-2">
+        {carte('Envoyés', String(s.envoyes), `${s.suivis} avec suivi`)}
+        {carte('Ouvertures', pourcent(s.ouverts, s.suivis), `${s.ouverts} sur ${s.suivis}`)}
+        {carte('Clics', pourcent(s.clics, s.suivis), `${s.clics} sur ${s.suivis}`)}
+        {carte('Réponses', pourcent(s.reponses, s.envoyes), `${s.reponses} sur ${s.envoyes}`)}
+        {carte('Rendez-vous', pourcent(s.rdv, s.envoyes), `${s.rdv} sur ${s.envoyes}`)}
+        {carte('Refus', pourcent(s.refus, s.envoyes), `${s.refus} sur ${s.envoyes}`)}
+      </div>
+      <p className="text-xs text-gray-500">Ouvertures et clics sont indicatifs : Apple Mail peut compter une ouverture à la place du lecteur, certains logiciels bloquent l&apos;image. Seuls les mails partis depuis l&apos;activation du suivi sont mesurés. Le premier mail ne contient pas de lien : les clics viennent des relances.</p>
     </div>
   )
 }
