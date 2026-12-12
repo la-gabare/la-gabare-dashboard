@@ -9,7 +9,7 @@ import { LIMITE_JOUR, debutJourneeParis, messageAPersonnaliser, relanceDue, rest
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
-const COLONNES = 'id, nom, appellation, commune, site, email, telephone, indices, statut, envoye_le, erreur, relances, derniere_relance_le'
+const COLONNES = 'id, nom, appellation, commune, site, email, telephone, indices, statut, envoye_le, erreur, relances, derniere_relance_le, phrase_perso'
 
 // Plafond commun : premiers mails et relances comptent ensemble.
 async function envoyesAujourdhui() {

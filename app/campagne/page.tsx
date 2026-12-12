@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { relanceDue } from '@/lib/campagne'
+import { faitsDomaine, phraseValide } from '@/lib/phrase-perso'
 
-interface Dest { id: number; nom: string; appellation: string | null; commune: string | null; site: string | null; email: string; telephone: string | null; indices: string | null; statut: 'a_contacter' | 'envoye' | 'refus' | 'erreur' | 'a_repondu' | 'rdv'; envoye_le: string | null; erreur: string | null; relances: number; derniere_relance_le: string | null }
+interface Dest { id: number; nom: string; appellation: string | null; commune: string | null; site: string | null; email: string; telephone: string | null; indices: string | null; statut: 'a_contacter' | 'envoye' | 'refus' | 'erreur' | 'a_repondu' | 'rdv'; envoye_le: string | null; erreur: string | null; relances: number; derniere_relance_le: string | null; phrase_perso: string | null }
 interface Etat { destinataires: Dest[]; aujourdhui: number; limite: number; restant: number }
 
 const LIBELLE = { a_contacter: 'À contacter', envoye: 'Envoyé', refus: 'Refus', erreur: 'Erreur', a_repondu: 'A répondu', rdv: 'Rendez-vous' } as const
@@ -37,12 +38,15 @@ export default function CampagnePage() {
   const [filtre, setFiltre] = useState<'a_contacter' | 'a_relancer' | 'envoye' | 'a_repondu' | 'refus' | 'tous'>('a_contacter')
   const [recherche, setRecherche] = useState('')
   const [ouvert, setOuvert] = useState<{ d: Dest; relance: boolean } | null>(null)
+  const [chaine, setChaine] = useState<number[] | null>(null)
+  const [message, setMessage] = useState('')
 
   const charger = useCallback(async () => {
     const r = await fetch('/api/campagne')
     const j = await r.json().catch(() => ({}))
-    if (!r.ok) { setErreur(j.error || 'Erreur'); return }
+    if (!r.ok) { setErreur(j.error || 'Erreur'); return null }
     setErreur(''); setEtat(j)
+    return j as Etat
   }, [])
   useEffect(() => { charger() }, [charger])
 
@@ -51,6 +55,29 @@ export default function CampagnePage() {
   const liste = useMemo(() => (etat?.destinataires ?? []).filter((d) =>
     correspond(d, filtre) &&
     (!recherche || `${d.nom} ${d.commune} ${d.appellation}`.toLowerCase().includes(recherche.toLowerCase()))), [etat, filtre, recherche])
+
+  // Un domaine peut être enchaîné s'il a une phrase prête (ou un constat d'audit) ; une relance due l'est toujours.
+  const enchainable = (d: Dest) => filtre === 'a_relancer'
+    ? relanceDue(d) !== null
+    : (d.statut === 'a_contacter' || d.statut === 'erreur') && (phraseValide((d.phrase_perso || '').trim()) || faitsDomaine(d).length > 0)
+  const file = useMemo(() => liste.filter(enchainable).map((d) => d.id), [liste, filtre]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const ouvrir = (d: Dest) => setOuvert({ d, relance: filtre === 'a_relancer' })
+  const demarrer = () => {
+    const d = liste.find((x) => x.id === file[0])
+    if (!d) return
+    setMessage(''); setChaine(file.slice(1)); ouvrir(d)
+  }
+  // Après un envoi ou un « passer » : on recharge l'état puis on ouvre le suivant (jamais d'envoi automatique).
+  const avancer = async () => {
+    const j = await charger()
+    const reste = chaine ?? []
+    if (!j || !reste.length) { setOuvert(null); setChaine(null); setMessage('Enchaînement terminé.'); return }
+    if (j.restant <= 0) { setOuvert(null); setChaine(null); setMessage('Plafond du jour atteint : l\'enchaînement s\'arrête, il reprendra demain.'); return }
+    const d = j.destinataires.find((x) => x.id === reste[0])
+    setChaine(reste.slice(1))
+    if (d) setOuvert({ d, relance: relanceDue(d) !== null && d.statut !== 'a_contacter' && d.statut !== 'erreur' }); else { setOuvert(null); setChaine(null) }
+  }
 
   const suivi = async (d: Dest, action: 'repondu' | 'rdv') => {
     const r = await appel({ action, id: d.id })
@@ -82,6 +109,10 @@ export default function CampagnePage() {
               ))}
             </div>
             <input value={recherche} onChange={(e) => setRecherche(e.target.value)} placeholder="Rechercher" className="w-full md:w-72 px-3 py-2 border rounded" />
+            {(filtre === 'a_contacter' || filtre === 'a_relancer') && file.length > 0 && etat.restant > 0 && (
+              <button onClick={demarrer} className="w-full md:w-auto px-4 py-3 md:py-2 rounded bg-wine text-white font-semibold">Enchaîner les envois ({Math.min(file.length, etat.restant)} à relire et valider un par un)</button>
+            )}
+            {message && <p className="text-green-700">{message}</p>}
           </div>
           <p className="text-sm text-gray-600">
             Envoyés : <b>{etat.destinataires.filter((d) => ['envoye', 'a_repondu', 'rdv'].includes(d.statut)).length}</b> · Réponses : <b>{etat.destinataires.filter((d) => d.statut === 'a_repondu' || d.statut === 'rdv').length}</b> · Rendez-vous : <b>{etat.destinataires.filter((d) => d.statut === 'rdv').length}</b> · Refus : <b>{etat.destinataires.filter((d) => d.statut === 'refus').length}</b>
@@ -98,7 +129,7 @@ export default function CampagnePage() {
                 {suiviTexte(d) && <p className="text-xs text-gray-500">{suiviTexte(d)}</p>}
                 {d.indices && <p className="text-xs text-gray-500 line-clamp-3">{d.indices}</p>}
                 <div className="flex flex-wrap gap-2 pt-1">
-                  <Actions d={d} onEcrire={(r) => setOuvert({ d, relance: r })} onSuivi={(a) => suivi(d, a)} onRefus={() => refuser(d)} />
+                  <Actions d={d} onEcrire={(r) => { setChaine(null); setMessage(''); setOuvert({ d, relance: r }) }} onSuivi={(a) => suivi(d, a)} onRefus={() => refuser(d)} />
                 </div>
               </div>
             ))}
@@ -114,7 +145,7 @@ export default function CampagnePage() {
                     <td className="p-2">{d.appellation}</td>
                     <td className="p-2 text-xs text-gray-600 max-w-xs">{d.indices}</td>
                     <td className="p-2">{LIBELLE[d.statut]}{d.envoye_le && <><br /><span className="text-xs text-gray-500">{new Date(d.envoye_le).toLocaleDateString('fr-FR')}{d.relances > 0 && ` · relance ${d.relances} le ${new Date(d.derniere_relance_le!).toLocaleDateString('fr-FR')}`}</span></>}</td>
-                    <td className="p-2 whitespace-nowrap space-x-2"><Actions d={d} onEcrire={(r) => setOuvert({ d, relance: r })} onSuivi={(a) => suivi(d, a)} onRefus={() => refuser(d)} /></td>
+                    <td className="p-2 whitespace-nowrap space-x-2"><Actions d={d} onEcrire={(r) => { setChaine(null); setMessage(''); setOuvert({ d, relance: r }) }} onSuivi={(a) => suivi(d, a)} onRefus={() => refuser(d)} /></td>
                   </tr>
                 ))}
                 {!liste.length && <tr><td colSpan={5} className="p-4 text-center text-gray-500">Aucun destinataire.</td></tr>}
@@ -123,12 +154,12 @@ export default function CampagnePage() {
           </div>
         </>
       )}
-      {ouvert && etat && <Redaction d={ouvert.d} relance={ouvert.relance} restant={etat.restant} onFermer={() => { setOuvert(null); charger() }} />}
+      {ouvert && etat && <Redaction key={ouvert.d.id} d={ouvert.d} relance={ouvert.relance} restant={etat.restant} suite={chaine ? { reste: chaine.length, avancer } : undefined} onFermer={() => { setOuvert(null); setChaine(null); charger() }} />}
     </div>
   )
 }
 
-function Redaction({ d, relance, restant, onFermer }: { d: Dest; relance: boolean; restant: number; onFermer: () => void }) {
+function Redaction({ d, relance, restant, suite, onFermer }: { d: Dest; relance: boolean; restant: number; suite?: { reste: number; avancer: () => void }; onFermer: () => void }) {
   const [etape, setEtape] = useState<'redaction' | 'apercu' | 'envoye'>('redaction')
   const [objet, setObjet] = useState('')
   const [message, setMessage] = useState('')
@@ -166,7 +197,8 @@ function Redaction({ d, relance, restant, onFermer }: { d: Dest; relance: boolea
             <p className="text-xs text-gray-500">{phrase === 'claude' ? 'La phrase d\'accroche a été rédigée par Claude d\'après le site du domaine ou ce que l\'audit a relevé : relisez-la et vérifiez-la sur le site avant d\'envoyer. ' : phrase === 'secours' ? 'La phrase d\'accroche vient d\'un modèle fixe, tiré de l\'audit : vérifiez-la sur le site avant d\'envoyer. ' : phrase === 'aucune' ? 'L\'audit n\'a rien relevé de précis sur ce domaine : remplacez la phrase entre crochets par un fait vrai (ouvrez son site ou cherchez-le sur Google). ' : ''}La mention « stop » et votre signature sont ajoutés automatiquement.</p>
             {erreur && <p className="text-red-600">{erreur}</p>}
             <div className="flex flex-col-reverse md:flex-row gap-2 md:justify-end [&>button]:min-h-[44px] md:[&>button]:min-h-0">
-              <button onClick={onFermer} className="px-3 py-2 border rounded">Annuler</button>
+              <button onClick={onFermer} className="px-3 py-2 border rounded">{suite ? 'Arrêter' : 'Annuler'}</button>
+              {suite && <button onClick={suite.avancer} className="px-3 py-2 border rounded">Passer ce domaine</button>}
               <button onClick={() => lancer({ action: 'apercu', objet, message }, (j) => { setApercu(j.apercu); setEtape('apercu') })} disabled={occupe || !objet || !message} className="px-3 py-2 bg-wine text-white rounded disabled:opacity-50">Voir l&apos;aperçu</button>
             </div>
           </>
@@ -192,7 +224,10 @@ function Redaction({ d, relance, restant, onFermer }: { d: Dest; relance: boolea
         {etape === 'envoye' && (
           <>
             <p>✅ Mail envoyé à {d.email}.</p>
-            <div className="flex justify-end"><button onClick={onFermer} className="px-3 py-2 border rounded">Fermer</button></div>
+            <div className="flex flex-col-reverse md:flex-row gap-2 md:justify-end [&>button]:min-h-[44px] md:[&>button]:min-h-0">
+              <button onClick={onFermer} className="px-3 py-2 border rounded">{suite ? 'Arrêter' : 'Fermer'}</button>
+              {suite && <button onClick={suite.avancer} className="px-3 py-2 bg-wine text-white rounded font-semibold">{suite.reste > 0 ? `Mail suivant (reste ${suite.reste})` : 'Terminer'}</button>}
+            </div>
           </>
         )}
       </div>
